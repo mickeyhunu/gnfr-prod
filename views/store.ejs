@@ -1,29 +1,70 @@
-<%- include('partials/head', { title }) %>
-<main class="list">
-  <p class="back-link"><a href="/live">‹ 실시간강남</a></p>
-
-  <section class="info-box store-hero">
-    <span class="store-thumb big" aria-hidden="true"><span class="store-emoji"><%= store.emoji || '🏙️' %></span></span>
-    <div class="store-hero-text">
-      <h1 class="store-name"><span class="store-region">[<%= store.region %>]</span> <%= store.name %></h1>
-      <span class="store-cat"><%= store.category %></span>
-      <% if (store.intro) { %><p class="store-intro"><%= store.intro %></p><% } %>
-    </div>
-  </section>
-
-  <div class="section-head">
-    <h2>가게 정보</h2>
+<%- include('partials/head', { title, bodyClass, hideSite }) %>
+<%
+  // 실시간강남 가게 상세: 가게가 채팅방에 올린 안내글처럼 보여 주는 어두운 화면
+  const place = store.dong || store.region;
+  const openLabel = store.isOpen ? '영업 중' : store.isOpen === false ? '영업 시간 아님' : '영업시간 정보 없음';
+  const avatar = store.emoji || '🏙️';
+%>
+<header class="chat-bar">
+  <a href="/live" class="icon-btn" aria-label="실시간강남 목록으로">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+  </a>
+  <div class="chat-bar-text">
+    <h1 class="chat-title"><span class="chat-cat">[<%= place %>]</span> <%= store.name %></h1>
+    <p class="chat-sub"><%= store.category %> · <%= openLabel %></p>
   </div>
-  <section class="info-box">
-    <dl class="info-list">
-      <div><dt>지역</dt><dd><%= store.region %></dd></div>
-      <div><dt>동</dt><dd><%= store.dong || '정보 없음' %></dd></div>
-      <div><dt>업종</dt><dd><%= store.category %></dd></div>
-      <div><dt>영업시간</dt><dd><%= store.hours || '정보 없음' %></dd></div>
-      <div><dt>상세주소</dt><dd><%= store.address %></dd></div>
-      <% if (store.phone) { %><div><dt>전화</dt><dd><a href="tel:<%= store.phone.replace(/[^0-9+]/g, '') %>"><%= store.phone %></a></dd></div><% } %>
-    </dl>
-    <a class="btn-sm store-map" href="<%= mapUrl %>" target="_blank" rel="noopener noreferrer">네이버 지도에서 보기</a>
-  </section>
+  <a href="/live?search=1" class="icon-btn" aria-label="실시간강남 가게 검색" title="가게 검색">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  </a>
+</header>
+
+<main class="chat-room">
+  <p class="chat-date"><span><%= today %></span></p>
+
+  <%# 안내글 1: 가게 기본 정보 %>
+  <article class="chat-msg" aria-label="<%= store.name %> 가게 정보">
+    <span class="chat-avatar cat-c<%= color %>" aria-hidden="true"><%= avatar %></span>
+    <div class="chat-main">
+      <span class="chat-name">[<%= store.category %>] <%= store.name %></span>
+      <div class="chat-line">
+        <div class="chat-bubble">
+          <p class="chat-head"><span class="open-dot<%= store.isOpen ? ' on' : '' %>" aria-hidden="true"></span><%= openLabel %></p>
+          <p class="chat-head"><%= avatar %> <%= store.name %> <%= avatar %></p>
+          <p class="chat-center">🏷️ <%= store.category === NONE ? '업종 ' + NONE : store.category %> · <%= place %></p>
+          <hr class="chat-hr">
+          <p>📍 <%= store.address || '지번 주소 ' + NONE %></p>
+          <p>🛣️ <%= store.newAddress || '도로명 주소 ' + NONE %></p>
+          <p>⏰ <%= store.hours || '영업시간 ' + NONE %></p>
+          <%# 휴무 요일·이전 이름은 있을 때만 %>
+          <% if (store.closedDays.length) { %><p>🗓️ 휴무 <%= store.closedDays.join('·') %></p><% } %>
+          <% if (store.oldNames.length) { %><p>🔖 이전 이름 <%= store.oldNames.join(', ') %></p><% } %>
+        </div>
+        <time class="chat-time"><%= nowTime %></time>
+      </div>
+    </div>
+  </article>
+
+  <%# 안내글 2: 위치 (카카오맵, public/js/store-map.js) %>
+  <article class="chat-msg chat-cont" aria-label="위치">
+    <span class="chat-avatar is-empty" aria-hidden="true"></span>
+    <div class="chat-main">
+      <div class="chat-line">
+        <div class="chat-bubble chat-map-bubble">
+          <p class="chat-map-title">🗺️ 위치</p>
+          <% if (kakaoKey) { %>
+            <div class="chat-map" data-store-map data-name="<%= store.name %>" data-queries="<%= JSON.stringify(store.mapQueries) %>" role="region" aria-label="<%= store.name %> 위치 지도">
+              <p class="chat-map-status" data-store-map-status>지도를 불러오는 중이에요.</p>
+            </div>
+          <% } %>
+          <p class="chat-map-addr"><%= store.newAddress || store.address || '주소 ' + NONE %></p>
+        </div>
+        <time class="chat-time"><%= nowTime %></time>
+      </div>
+    </div>
+  </article>
 </main>
+<% if (kakaoKey) { %>
+<script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=<%= encodeURIComponent(kakaoKey) %>&libraries=services&autoload=false" defer></script>
+<script src="/js/store-map.js" defer></script>
+<% } %>
 <%- include('partials/foot') %>

@@ -59,4 +59,17 @@ async function getAuthorInfo(userIds) {
   return out;
 }
 
-module.exports = { rankOf, getAuthorInfo };
+// 목록을 활동 점수로 정렬할 때 쓰는 SQL 조각 (getAuthorInfo 와 같은 계산)
+//   userCol: 회원 id 칸 (예: 'ads.user_id') → { join, expr }
+//   join 을 FROM 뒤에 붙이고 expr 로 ORDER BY
+function scoreSql(userCol) {
+  const p = config.ranks.points;
+  const n = (v) => Number(v) || 0;
+  return {
+    join: `LEFT JOIN (SELECT user_id, COUNT(*) AS n, COALESCE(SUM(up_count), 0) AS ups FROM posts WHERE status = 'visible' GROUP BY user_id) rs_p ON rs_p.user_id = ${userCol}
+            LEFT JOIN (SELECT user_id, COUNT(*) AS n, COALESCE(SUM(up_count), 0) AS ups FROM comments WHERE status = 'visible' GROUP BY user_id) rs_c ON rs_c.user_id = ${userCol}`,
+    expr: `(COALESCE(rs_p.n, 0) * ${n(p.post)} + COALESCE(rs_c.n, 0) * ${n(p.comment)} + (COALESCE(rs_p.ups, 0) + COALESCE(rs_c.ups, 0)) * ${n(p.up)})`,
+  };
+}
+
+module.exports = { rankOf, getAuthorInfo, scoreSql };

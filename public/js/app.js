@@ -10,6 +10,179 @@
     else window.addEventListener('resize', syncTop);
   }
 
+  // 위쪽 검색 버튼: 이 화면의 검색바 열고 닫기 (열면 바로 입력)
+  var searchToggle = document.querySelector('[data-search-toggle]');
+  var searchForm = document.getElementById('site-search');
+  if (searchToggle && searchForm) {
+    searchToggle.addEventListener('click', function () {
+      var open = searchForm.hidden;
+      searchForm.hidden = !open;
+      searchToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        var input = searchForm.querySelector('input[name="q"]');
+        if (input) { input.focus(); input.select(); }
+      }
+    });
+    searchForm.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !searchForm.querySelector('input[name="q"]').value) {
+        searchForm.hidden = true;
+        searchToggle.setAttribute('aria-expanded', 'false');
+        searchToggle.focus();
+      }
+    });
+  }
+
+  // 검색바 자동 검색: 검색 버튼을 누르지 않아도 입력을 멈추면(0.3초) 바로 결과로 바꿈
+  //   목록 화면: 같은 주소를 받아 와서 본문(main)·칩·보기 전환만 바꿔 끼움 (입력하던 칸은 그대로)
+  //   지도 화면·통합 검색 화면: 지도·결과를 새로 그려야 해서 페이지를 다시 열고, 입력 칸에 다시 커서
+  var liveForm = document.querySelector('[data-live-search]');
+  if (liveForm) {
+    var liveInput = liveForm.querySelector('input[name="q"]');
+    var liveField = liveForm.querySelector('[data-search-field]');
+    var liveTimer = null;
+    var liveSeq = 0;
+    // 지도 보기는 결과가 0곳이라 지금 지도가 없어도 다시 열어야 함 (바꿔 끼운 지도는 지도 스크립트가 안 돎)
+    var reloadOnly = !!document.querySelector('#store-map, #ads-map') ||
+      !!liveForm.querySelector('input[name="view"][value="map"]') ||
+      liveForm.getAttribute('action') === '/search';
+    var FOCUS_KEY = 'searchFocus';
+    var FILTER_KEY = 'filterOpen';
+
+    var liveUrl = function () {
+      var p = new URLSearchParams();
+      Array.prototype.forEach.call(liveForm.elements, function (el) {
+        if (el.name && el.value !== '' && !(el.name === 'f' && el.value === 'all')) p.append(el.name, el.value.trim ? el.value.trim() : el.value);
+      });
+      if (!p.get('q')) p.delete('f'); // 검색어가 없으면 조건도 뺌
+      var qs = p.toString();
+      return liveForm.getAttribute('action') + (qs ? '?' + qs : '');
+    };
+
+    // 받아 온 페이지에서 바뀐 부분만 옮겨 담기
+    var swapFrom = function (doc) {
+      var curMain = document.querySelector('main');
+      var newMain = doc.querySelector('main');
+      if (curMain && newMain) curMain.replaceWith(newMain);
+      // 칩: 칩 바(끌기 기능이 붙어 있음)는 두고 안의 칩만 바꿈 (숫자·링크에 검색어 반영)
+      var curChips = document.querySelectorAll('nav.chips');
+      var newChips = doc.querySelectorAll('nav.chips');
+      Array.prototype.forEach.call(curChips, function (nav, i) { if (newChips[i]) nav.innerHTML = newChips[i].innerHTML; });
+      var curPick = document.querySelector('.view-pick');
+      var newPick = doc.querySelector('.view-pick');
+      if (curPick && newPick) curPick.replaceWith(newPick);
+      // 지우기(✕) 버튼: 검색어가 있을 때만
+      var curClear = liveForm.querySelector('.site-search-clear');
+      var newClear = doc.querySelector('#site-search .site-search-clear');
+      if (curClear) curClear.remove();
+      if (newClear) liveInput.insertAdjacentElement('afterend', newClear);
+      // 검색바가 같이 보내는 값(업종·보기·필터)도 새 화면 것으로
+      Array.prototype.forEach.call(liveForm.querySelectorAll('input[type="hidden"]'), function (el) { el.remove(); });
+      Array.prototype.forEach.call(doc.querySelectorAll('#site-search input[type="hidden"]'), function (el) { liveForm.insertBefore(el, liveForm.firstChild); });
+      // 필터 버튼은 칩과 같이 바뀌었으니 열림 표시만 다시
+      var panel = document.getElementById('live-filter');
+      var fbtn = document.querySelector('[data-filter-toggle]');
+      if (panel && fbtn) fbtn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+      if (doc.title) document.title = doc.title;
+      window.dispatchEvent(new Event('resize')); // 칩 바 양 끝 흐림 다시 계산
+    };
+
+    // url 로 화면 바꾸기: 목록은 바꿔 끼우고, 지도는 다시 열기
+    //   again: 다시 열 때 이어서 할 일 ('search' = 검색 칸에 커서, 'filter' = 필터 판 열어 두기)
+    var reopen = function (url, again) {
+      try { sessionStorage.setItem(again === 'filter' ? FILTER_KEY : FOCUS_KEY, '1'); } catch (e) { /* 기억 못 해도 화면은 바뀜 */ }
+      location.replace(url);
+    };
+    var goTo = function (url, again) {
+      clearTimeout(liveTimer);
+      if (url === location.pathname + location.search) return;
+      if (reloadOnly) return reopen(url, again);
+      var my = ++liveSeq;
+      fetch(url, { credentials: 'same-origin' })
+        .then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
+        .then(function (html) {
+          if (my !== liveSeq) return; // 더 늦게 입력한 검색이 이미 나갔음
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          // 받아 온 화면에 지도가 있으면 바꿔 끼우지 말고 다시 열기 (지도는 페이지를 열 때만 그려짐)
+          if (doc.querySelector('main #store-map, main #ads-map')) return reopen(url, again);
+          swapFrom(doc);
+          history.replaceState(null, '', url);
+        })
+        .catch(function () { location.assign(url); });
+    };
+    var runLive = function () { goTo(liveUrl(), 'search'); };
+
+    liveInput.addEventListener('input', function () {
+      clearTimeout(liveTimer);
+      liveTimer = setTimeout(runLive, reloadOnly ? 600 : 300);
+    });
+    if (liveField) liveField.addEventListener('change', function () { if (liveInput.value.trim()) runLive(); });
+    liveForm.addEventListener('submit', function (e) { e.preventDefault(); runLive(); });
+    // ✕: 페이지를 다시 열지 않고 칸을 비우고 원래 목록으로
+    liveForm.addEventListener('click', function (e) {
+      var clear = e.target.closest('.site-search-clear');
+      if (!clear) return;
+      e.preventDefault();
+      liveInput.value = '';
+      liveInput.focus();
+      runLive();
+    });
+    // 목록 필터 판 (views/partials/filter-panel.ejs, 실시간강남·숲·광고): 칩 바의 '필터'로 열고, 바꾸면 바로 적용
+    var filterForm = document.querySelector('[data-live-filter]');
+    if (filterForm) {
+      var setFilterOpen = function (open) {
+        filterForm.hidden = !open;
+        var btn = document.querySelector('[data-filter-toggle]');
+        if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+      // 필터 버튼은 검색할 때 칩과 같이 새로 그려지므로 문서에서 받음
+      document.addEventListener('click', function (e) {
+        if (e.target.closest('[data-filter-toggle]')) setFilterOpen(filterForm.hidden);
+        else if (e.target.closest('[data-filter-close]')) setFilterOpen(false);
+      });
+      var filterUrl = function () {
+        // 검색어·조건은 지금 검색바에 적힌 값으로
+        filterForm.querySelector('[data-filter-q]').value = liveInput.value.trim();
+        filterForm.querySelector('[data-filter-f]').value = liveField ? liveField.value : 'all';
+        var p = new URLSearchParams();
+        Array.prototype.forEach.call(filterForm.elements, function (el) {
+          if (!el.name || el.value === '' || ((el.type === 'checkbox' || el.type === 'radio') && !el.checked)) return;
+          if ((el.name === 'f' && el.value === 'all') || el.hasAttribute('data-default')) return; // 기본값은 주소에서 뺌
+          p.append(el.name, el.value);
+        });
+        if (!p.get('q')) p.delete('f');
+        var qs = p.toString();
+        return filterForm.getAttribute('action') + (qs ? '?' + qs : '');
+      };
+      filterForm.addEventListener('change', function () { goTo(filterUrl(), 'filter'); });
+      filterForm.addEventListener('submit', function (e) { e.preventDefault(); goTo(filterUrl(), 'filter'); });
+      // 초기화: 판 안의 값을 처음으로 돌리고 적용
+      filterForm.addEventListener('click', function (e) {
+        if (!e.target.closest('[data-filter-reset]')) return;
+        e.preventDefault();
+        Array.prototype.forEach.call(filterForm.elements, function (el) {
+          if (el.type === 'checkbox') el.checked = false;
+          if (el.type === 'radio') el.checked = el.hasAttribute('data-default');
+        });
+        goTo(filterUrl(), 'filter');
+      });
+      var reopenFilter = false;
+      try { reopenFilter = sessionStorage.getItem(FILTER_KEY) === '1'; sessionStorage.removeItem(FILTER_KEY); } catch (e) { reopenFilter = false; }
+      if (reopenFilter) setFilterOpen(true);
+    }
+
+    // 페이지를 다시 연 경우: 입력하던 칸에 커서를 끝에 두고 이어서 입력
+    var refocus = false;
+    try { refocus = sessionStorage.getItem(FOCUS_KEY) === '1'; sessionStorage.removeItem(FOCUS_KEY); } catch (e) { refocus = false; }
+    if (refocus) {
+      // 검색어를 다 지워서 다시 연 경우에도 검색바는 열어 둠
+      liveForm.hidden = false;
+      if (searchToggle) searchToggle.setAttribute('aria-expanded', 'true');
+      liveInput.focus();
+      var end = liveInput.value.length;
+      try { liveInput.setSelectionRange(end, end); } catch (e) { /* search 칸에서 못 하는 브라우저도 있음 */ }
+    }
+  }
+
   var tokenMeta = document.querySelector('meta[name="csrf-token"]');
   var csrf = tokenMeta ? tokenMeta.content : '';
 
@@ -191,7 +364,7 @@
       syncSheet();
       sheet.querySelector('[data-report-type]').value = type;
       sheet.querySelector('[data-report-id]').value = open.getAttribute('data-id');
-      sheet.querySelector('[data-report-title]').textContent = type === 'comment' ? '이 댓글을 신고할까요?' : '이 글을 신고할까요?';
+      sheet.querySelector('[data-report-title]').textContent = type === 'comment' ? '이 댓글을 신고할까요?' : type === 'ad' ? '이 광고를 신고할까요?' : '이 글을 신고할까요?';
       var menu = open.closest('details');
       if (menu) menu.removeAttribute('open');
       sheet.showModal();
@@ -406,7 +579,14 @@
   Array.prototype.forEach.call(document.querySelectorAll('.chips:not(.wrap)'), function (bar) {
     var startX = 0, startLeft = 0, dragging = false, moved = false;
     var canScroll = function () { return bar.scrollWidth > bar.clientWidth + 1; };
-    var mark = function () { bar.classList.toggle('draggable', canScroll()); };
+    // 끌 수 있는지 + 양 끝에 더 있는지 (더 있는 쪽 끝을 흐리게 → 잘린 칩이 자연스럽게 사라져 보임)
+    var mark = function () {
+      var can = canScroll();
+      bar.classList.toggle('draggable', can);
+      bar.classList.toggle('more-left', can && bar.scrollLeft > 2);
+      bar.classList.toggle('more-right', can && bar.scrollLeft < bar.scrollWidth - bar.clientWidth - 2);
+    };
+    bar.addEventListener('scroll', mark, { passive: true });
     mark();
     window.addEventListener('resize', mark);
     bar.addEventListener('pointerdown', function (e) {

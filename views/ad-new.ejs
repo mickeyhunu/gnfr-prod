@@ -38,6 +38,24 @@
       <label for="business_name">상호</label>
       <input id="business_name" name="business_name" maxlength="60" placeholder="사업자등록증에 적힌 상호" value="<%= bizForm.business_name || '' %>" required <%- inv('business_name') %>>
       <%- fieldErr('business_name') %>
+      <label for="owner_name">대표자</label>
+      <input id="owner_name" name="owner_name" maxlength="30" placeholder="사업자등록증에 적힌 대표자 이름" value="<%= bizForm.owner_name || '' %>" required <%- inv('owner_name') %>>
+      <%- fieldErr('owner_name') %>
+      <div data-addr>
+        <label for="biz_address">사업장 주소</label>
+        <div class="addr-row">
+          <input id="biz_address" name="biz_address" maxlength="150" placeholder="사업자 주소를 입력해주세요." value="<%= bizForm.biz_address || '' %>" readonly required data-addr-input <%- inv('biz_address') %>>
+          <button type="button" class="btn-sm" data-addr-open>주소 검색</button>
+        </div>
+        <input id="biz_address_detail" name="biz_address_detail" maxlength="60" placeholder="상세 주소 (건물명, 층, 호수)" aria-label="사업장 상세 주소" value="" data-addr-detail>
+        <%- fieldErr('biz_address') %>
+        <div class="addr-layer" data-addr-layer hidden>
+          <div class="addr-layer-box" role="dialog" aria-modal="true" aria-label="주소 검색">
+            <div class="addr-layer-head"><strong>주소 검색</strong><button type="button" class="icon-btn" data-addr-close aria-label="닫기">✕</button></div>
+            <div class="addr-embed" data-addr-embed></div>
+          </div>
+        </div>
+      </div>
       <label for="b_no">사업자등록번호</label>
       <div class="bizno-row">
         <input id="b_no" name="b_no" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="000-00-00000" value="<%= fmtBizNo(bizForm.b_no) %>" required data-bizno <%- inv('b_no') %>>
@@ -100,12 +118,14 @@
     </div>
     <button type="submit" class="btn-primary" <%= ntsReady ? '' : 'disabled' %>>다음: 광고 작성</button>
   </form>
+  <script src="/js/addr-search.js" defer></script>
 
   <% } else { %>
   <section class="biz-ok" aria-label="확인된 사업자">
     <div>
       <strong><%= draft.business_name %></strong>
       <span><%= fmtBizNo(draft.b_no) %> · <%= catName(draft.category) %></span>
+      <% if (draft.owner_name || draft.biz_address) { %><span><%= [draft.owner_name ? '대표 ' + draft.owner_name : '', draft.biz_address].filter(Boolean).join(' · ') %></span><% } %>
       <% if (Object.keys(docs).length) { %><span>서류: <%= Object.keys(docs).map(function (k) { return docLabel[k] + (docs[k] > 1 ? ' ' + docs[k] + '개' : ''); }).join(', ') %></span><% } %>
     </div>
     <% if (!edit) { %><a href="/ads/new?reset=1" class="link-sm">다시 입력</a><% } %>
@@ -125,16 +145,23 @@
 
     <fieldset>
       <legend>대표 이미지 <span class="opt">선택</span></legend>
-      <div class="ad-cover-field<%= cover.set ? '' : ' is-default' %>" data-ad-cover <%- edit ? 'data-edit="' + edit.id + '"' : '' %>>
-        <img class="ad-cover" src="<%= cover.url %>" alt="대표 이미지 미리보기" data-cover-img>
-        <div class="ad-cover-actions">
-          <button type="button" class="btn-sm" data-cover-pick><%= cover.set ? '사진 바꾸기' : '사진 고르기' %></button>
-          <button type="button" class="btn-sm" data-cover-remove <%= cover.set ? '' : 'hidden' %>>빼기</button>
+      <%# 왼쪽: 1:1 사진 칸 (비었으면 점선 + , 누르면 사진 고르기·바꾸기, ✕ 로 빼기) / 오른쪽: 안내 %>
+      <div class="cover-card<%= cover.set ? '' : ' is-default' %>" data-ad-cover <%- edit ? 'data-edit="' + edit.id + '"' : '' %>>
+        <div class="cover-slot">
+          <button type="button" class="cover-pick" data-cover-pick aria-label="<%= cover.set ? '대표 이미지 바꾸기' : '대표 이미지 고르기' %>">
+            <img src="<%= cover.set ? cover.url : '' %>" alt="대표 이미지 미리보기" data-cover-img <%= cover.set ? '' : 'hidden' %>>
+            <span class="cover-plus" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </span>
+          </button>
+          <button type="button" class="cover-remove" data-cover-remove aria-label="대표 이미지 빼기" <%= cover.set ? '' : 'hidden' %>>✕</button>
           <input type="file" accept="image/jpeg,image/png,image/webp" data-cover-input hidden>
         </div>
-        <p class="editor-status" data-cover-status role="status" aria-live="polite"></p>
+        <div class="cover-text">
+          <p>광고 목록에는 정사각형(1:1)으로 잘려서 보여요. 정사각형 사진이 가장 잘 맞고, 광고 상세에서는 자르지 않고 전체가 보여요. 안 넣으면 강남의숲 기본 이미지가 들어가요. JPG·PNG·WEBP, <%= maxMb %>MB 이하.</p>
+          <p class="editor-status" data-cover-status role="status" aria-live="polite"></p>
+        </div>
       </div>
-      <p class="hint">광고 목록과 광고 위쪽에 보여요. 가로로 긴 사진(16:9)이 잘 맞고, 안 넣으면 강남의숲 기본 이미지가 들어가요. JPG·PNG·WEBP, <%= maxMb %>MB 이하.</p>
     </fieldset>
 
     <fieldset>
@@ -206,6 +233,29 @@
           <div class="editor-palette" data-palette-box="bg" role="group" aria-label="글씨 배경색 고르기" hidden>
             <% bgColors.forEach(function (c) { %><button type="button" class="swatch" data-color="bg-<%= c.key %>" aria-label="<%= c.name %>" title="<%= c.name %>"><span class="bg-<%= c.key %>">가</span></button><% }) %>
           </div>
+        </div>
+        <%# 사진 도구: 본문의 사진을 누르면 나옴 (위치·정렬·크기·삭제, public/js/editor.js) %>
+        <div class="img-tools" data-img-tools role="toolbar" aria-label="사진 도구" hidden>
+          <span class="img-tools-label">사진</span>
+          <button type="button" data-img-move="up" aria-label="사진 위로 옮기기" title="위로">↑</button>
+          <button type="button" data-img-move="down" aria-label="사진 아래로 옮기기" title="아래로">↓</button>
+          <span class="sep" aria-hidden="true"></span>
+          <button type="button" data-img-align="left" aria-label="사진 왼쪽 정렬" title="왼쪽">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg>
+          </button>
+          <button type="button" data-img-align="center" aria-label="사진 가운데 정렬" title="가운데">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg>
+          </button>
+          <button type="button" data-img-align="right" aria-label="사진 오른쪽 정렬" title="오른쪽">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg>
+          </button>
+          <span class="sep" aria-hidden="true"></span>
+          <button type="button" data-img-size="25" aria-label="사진 크기 25%">25%</button>
+          <button type="button" data-img-size="50" aria-label="사진 크기 50%">50%</button>
+          <button type="button" data-img-size="75" aria-label="사진 크기 75%">75%</button>
+          <button type="button" data-img-size="100" aria-label="사진 크기 원래대로">100%</button>
+          <span class="sep" aria-hidden="true"></span>
+          <button type="button" data-img-remove aria-label="사진 지우기" title="지우기">🗑</button>
         </div>
         <div class="editor-area" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="body-label" data-placeholder="내용을 입력해주세요" hidden <%- inv('body_html') %>><%- form.body_html || '' %></div>
         <textarea id="body_html" name="body_html" rows="8" placeholder="내용을 입력해주세요" <%- inv('body_html') %>><%= form.body_html || '' %></textarea>

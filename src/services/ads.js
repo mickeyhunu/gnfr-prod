@@ -6,7 +6,7 @@ const db = require('../db');
 const config = require('../config');
 const nts = require('./nts');
 const storage = require('./storage');
-const image = require('./image');
+const adImages = require('./ad-images');
 
 // 공개 폴더(public) 밖. 운영자만 /admin/ads/files/:id 로 볼 수 있음
 const LICENSE_DIR = path.join(__dirname, '..', '..', 'uploads', 'licenses');
@@ -35,19 +35,7 @@ async function saveFile(buf) {
   return { file: name, mime: kind.mime };
 }
 
-// 본문 이미지 저장 (사진만, webp 로 바꿔서) → { url } 또는 null
-//   url 은 에디터가 바로 보여줄 주소 (S3). 저장할 때 richtext.clean 이 /ad-img/<이름> 으로 바꿔 둠
-async function saveImage(buf) {
-  const kind = sniff(buf);
-  if (!kind || kind.ext === 'pdf') return null;
-  const webp = await image.toWebp(buf);
-  if (!webp) return null;
-  const name = `${crypto.randomBytes(16).toString('hex')}.webp`;
-  if (storage.isReady()) return { name, url: await storage.putImage(name, webp, 'image/webp') };
-  await fs.promises.mkdir(IMAGE_DIR, { recursive: true });
-  await fs.promises.writeFile(path.join(IMAGE_DIR, name), webp, { flag: 'wx' });
-  return { name, url: `/ad-img/${name}` };
-}
+// 광고 이미지 올리기·S3 저장·삭제는 services/ad-images (저장을 누를 때만 S3 로)
 
 // 영업시간: 여는·닫는 시각(1시간 단위, 고르기) + 휴무 요일(체크). 화면에 보일 문구는 store_hours 에 만들어 둠
 //   24시간 영업은 00:00 ~ 24:00 으로 저장
@@ -170,6 +158,8 @@ function startRecheckJob() {
   const run = () =>
     cleanupDrafts()
       .catch((err) => console.error('[광고] 작성 중 광고 정리 실패:', err.message))
+      .then(() => adImages.cleanupTmp())
+      .catch((err) => console.error('[광고] 임시 이미지 정리 실패:', err.message))
       .then(() => recheck(1));
   setTimeout(run, 60 * 1000).unref(); // 서버 켜고 1분 뒤 한 번
   timer = setInterval(run, config.ads.recheckHours * 3600 * 1000);
@@ -195,4 +185,4 @@ async function attachFiles(conn, adId, files) {
   }
 }
 
-module.exports = { IMAGE_DIR, CATEGORY, DOC_LABEL, DEFAULT_COVER, coverUrl, dongOf, HOUR_TIMES, WEEKDAYS, readHours, hoursText, sniff, saveFile, saveImage, filePath, removeFile, attachFiles, removeDraft, cleanupDrafts, saveStatus, recheckApproved, startRecheckJob };
+module.exports = { IMAGE_DIR, CATEGORY, DOC_LABEL, DEFAULT_COVER, coverUrl, dongOf, HOUR_TIMES, WEEKDAYS, readHours, hoursText, sniff, saveFile, filePath, removeFile, attachFiles, removeDraft, cleanupDrafts, saveStatus, recheckApproved, startRecheckJob };

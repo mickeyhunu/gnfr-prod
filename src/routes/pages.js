@@ -13,6 +13,10 @@ const { hashPassword, verifyPassword, checkPasswordRule } = require('../services
 const { checkCode } = require('../services/verify');
 const { getAuthorInfo, rankOf } = require('../services/ranks');
 const { supportCounts } = require('./support');
+const storesDb = require('../services/stores');
+const adsSvc = require('../services/ads');
+const search = require('../services/search');
+const filters = require('../services/filters');
 
 const router = express.Router();
 
@@ -34,32 +38,94 @@ router.get('/', requireLogin, async (req, res, next) => {
     ]);
     // 추천 - 반대 가 0 이하인 글은 '요즘 인기' 에서 뺌
     await withReadFlags(req.user.id, hot, latest);
-    res.render('home', { title: '홈', nav: 'home', hot: hot.filter((p) => p.up_count - (p.down_count || 0) > 0), latest, hotDays: HOT_DAYS });
+    // 홈 검색바는 자동 검색 없이 검색 버튼(엔터)으로만 검색 (manual)
+    res.render('home', { searchBar: { ...search.bar('/search', '', '가게, 글, 광고 검색'), manual: true }, title: '홈', nav: 'home', hot: hot.filter((p) => p.up_count - (p.down_count || 0) > 0), latest, hotDays: HOT_DAYS });
   } catch (err) {
     next(err);
   }
 });
 
-// ── 실시간강남: 가게 목록 / 가게 정보 ──────────────────────
-const STORE_COLS = 'id, region, dong, name, category, address, lat, lng, emoji, hours, intro, phone';
+// ── 실시간강남: 가게 목록 / 가게 정보 (챗봇 DB chatBot_DB.INFO_STORE, services/stores.js) ──
+const NONE = storesDb.INFO_NONE; // 값이 없는 칸에 보일 글 '정보 없음'
+const closedText = (s) => (s.closedDays.length ? s.closedDays.join('·') : NONE);
+// 업종 색(칩·카드·지도 핀): 업종 순서대로 cat-c0 ~ cat-c7 (style.css), 업종이 '정보 없음' 이면 회색 cat-none
+const CAT_COLORS = 8;
+const catColorOf = (categories) => {
+  const named = categories.filter((c) => c !== NONE);
+  return (c) => (c === NONE ? 'none' : String(named.indexOf(c) % CAT_COLORS));
+};
+
+// 실시간강남 필터 (칩 바의 '필터' 버튼으로 여는 판)
+//   open=1: 지금 영업 중인 가게만 / dong=역삼동: 그 동네만 / sort: 기본(업종별) · name(가나다) · open(영업 중 먼저)
+const LIVE_SORTS = { base: '업종별', name: '가나다순', open: '영업 중 먼저' };
 
 router.get('/live', requireLogin, async (req, res, next) => {
   try {
-    const all = await db.query(`SELECT ${STORE_COLS} FROM stores WHERE is_active = 1 ORDER BY id`);
+    const all = await storesDb.listStores().catch((e) => {
+      console.error('[챗봇 DB] 가게 목록을 못 읽었어요:', e.code || e.message);
+      return [];
+    });
     // 업종 칩: 먼저 등록된 업종부터 (id 가 작은 가게의 업종이 앞)
     const categories = [...new Set(all.map((s) => s.category))];
     const cat = categories.includes(req.query.cat) ? req.query.cat : null;
+    // 동네 목록: 가게가 많은 동부터 (필터 판에 보임)
+    const dongCounts = all.reduce((m, s) => (s.dong ? ((m[s.dong] = (m[s.dong] || 0) + 1), m) : m), {});
+    const dongs = Object.keys(dongCounts).sort((a, b) => dongCounts[b] - dongCounts[a] || a.localeCompare(b, 'ko'));
+    const filter = {
+      open: req.query.open === '1',
+      dong: dongs.includes(req.query.dong) ? req.query.dong : null,
+      sort: LIVE_SORTS[req.query.sort] ? req.query.sort : 'base',
+    };
+    // 위쪽 검색바: 이름·업종·동·주소 등에 검색어가 들어간 가게만
+    const searchQ = search.queryOf(req.query.q);
+    const searchF = search.fieldOf('live', req.query.f);
+    const words = search.wordsOf(searchQ);
+    // 검색 + 필터 결과 (업종 칩 숫자도 이 결과 기준)
+    const found = all.filter((s) => (!searchQ || search.storeMatches(s, words, searchF))
+      && (!filter.open || s.isOpen === true)
+      && (!filter.dong || s.dong === filter.dong));
+    const catCounts = found.reduce((m, s) => ((m[s.category] = (m[s.category] || 0) + 1), m), {}); // 업종 칩 옆 가게 수
     const rank = new Map(categories.map((c, i) => [c, i]));
-    const stores = all
-      .filter((s) => !cat || s.category === cat)
-      .sort((a, b) => rank.get(a.category) - rank.get(b.category) || a.name.localeCompare(b.name, 'ko'));
+    const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
+    const byCat = (a, b) => rank.get(a.category) - rank.get(b.category) || byName(a, b);
+    const openFirst = (a, b) => (b.isOpen === true) - (a.isOpen === true);
+    const sorter = { base: byCat, name: byName, open: (a, b) => openFirst(a, b) || byCat(a, b) }[filter.sort];
+    const stores = found.filter((s) => !cat || s.category === cat).sort(sorter);
     const view = req.query.view === 'map' ? 'map' : 'card';
+    // 색은 전체 업종 기준으로 정해서, 칩으로 걸러도 같은 업종은 같은 색
+    const colorOf = catColorOf(categories);
     // 지도에 넘길 최소 정보 (JSON 으로 data 속성에 넣음)
     const mapData = stores.map((s) => ({
-      id: s.id, name: s.name, region: s.region, dong: s.dong, category: s.category, address: s.address,
-      emoji: s.emoji, hours: s.hours, lat: s.lat === null ? null : Number(s.lat), lng: s.lng === null ? null : Number(s.lng),
+      id: s.id, name: s.name, region: s.region, dong: s.dong, category: s.category, emoji: s.emoji,
+      address: s.newAddress || s.address || NONE, queries: s.mapQueries, hours: s.hours || NONE, color: colorOf(s.category), open: s.isOpen,
     }));
-    res.render('live', { title: '실시간강남', nav: 'live', stores, categories, cat, total: all.length, view, mapData, kakaoKey: config.kakaoJsKey });
+    // 필터 판 (partials/filter-panel.ejs)
+    const fp = filters.panel({
+      action: '/live',
+      keep: { cat, view: view === 'map' ? 'map' : null },
+      toggles: [{ name: 'open', label: '영업 중인 가게만 보기', on: filter.open, dot: true }],
+      groups: [
+        { name: 'dong', legend: '동네', value: filter.dong || '', def: '', options: [['', '전체'], ...dongs.map((d) => [d, d, dongCounts[d]])] },
+        { name: 'sort', legend: '정렬', value: filter.sort, def: 'base', options: Object.entries(LIVE_SORTS) },
+      ],
+      q: searchQ,
+      f: searchF,
+    });
+    const filterKeep = fp.values;
+    const searchBar = {
+      ...search.bar('/live', searchQ, '가게 이름, 업종, 동, 주소로 검색', { cat, view: view === 'map' ? 'map' : null, ...filterKeep }, 'live', searchF),
+      open: req.query.search === '1',
+    };
+    // 지금 상태에서 일부만 바꾼 /live 주소 (칩·보기 전환·필터 초기화 링크)
+    const liveHref = (change = {}) => {
+      const st = { cat, view: view === 'map' ? 'map' : null, ...filterKeep, q: searchQ || null, f: searchQ && searchF !== 'all' ? searchF : null, ...change };
+      const qs = Object.entries(st).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+      return '/live' + (qs ? '?' + qs : '');
+    };
+    res.render('live', {
+      title: '실시간강남', nav: 'live', stores, categories, cat, total: found.length, view, mapData, colorOf, catCounts, kakaoKey: config.kakaoJsKey, NONE, closedText,
+      searchQ, searchF, searchBar, fp, filterCount: fp.count, liveHref,
+    });
   } catch (err) {
     next(err);
   }
@@ -68,13 +134,28 @@ router.get('/live', requireLogin, async (req, res, next) => {
 router.get('/live/:id', requireLogin, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    const store = Number.isInteger(id) && id > 0 && (await db.one(`SELECT ${STORE_COLS} FROM stores WHERE id = ? AND is_active = 1`, [id]));
+    const store = await storesDb.getStore(id).catch(() => null);
     if (!store) return res.redirect('/live');
+    // 업종 색은 목록과 같게 (전체 업종 순서 기준)
+    const all = await storesDb.listStores().catch(() => []);
+    const color = catColorOf([...new Set(all.map((s) => s.category))])(store.category);
+    // 채팅방 모양 화면의 날짜·시각 (한국 시간)
+    const kst = new Date(Date.now() + 9 * 3600 * 1000);
+    const h = kst.getUTCHours();
+    const nowTime = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(kst.getUTCMinutes()).padStart(2, '0')}`;
+    const today = `${kst.getUTCFullYear()}. ${kst.getUTCMonth() + 1}. ${kst.getUTCDate()}. ${'일월화수목금토'[kst.getUTCDay()]}`;
     res.render('store', {
       title: store.name,
-      nav: 'live',
+      // 위쪽 로고 줄·아래 메뉴 바 없이 채팅방 화면만
+      bodyClass: 'chat-dark',
+      hideSite: true,
       store,
-      mapUrl: 'https://map.naver.com/p/search/' + encodeURIComponent(`서울 ${store.address}`),
+      color,
+      nowTime,
+      today,
+      NONE,
+      closedText,
+      kakaoKey: config.kakaoJsKey,
     });
   } catch (err) {
     next(err);
@@ -328,23 +409,98 @@ router.post('/me/referral', requireLogin, async (req, res, next) => {
   }
 });
 
-// ── 검색: 공개 글의 제목·본문에서 찾기 (볼 수 없는 성별 게시판 제외) ─────────────────────────
+// ── 검색: 위쪽 검색 버튼이 지금 있는 메뉴를 in 으로 넘김 (partials/head.ejs) ─────────────
+//   all(홈): 가게 + 글 + 광고 / live(실시간강남): 가게 이름 / forest(숲): 글 제목·내용 / ads(광고): 광고 제목·내용
+const SEARCH_SCOPES = {
+  all: { label: '전체', back: '/', placeholder: '가게, 글, 광고 검색' },
+  live: { label: '실시간강남', back: '/live', placeholder: '가게 이름, 업종, 동, 주소로 검색' },
+  forest: { label: '숲', back: '/forest', placeholder: '글 제목, 내용, 게시판으로 검색' },
+  ads: { label: '광고', back: '/ads', placeholder: '광고 제목, 내용, 업체명, 지역으로 검색' },
+};
+const SEARCH_MAX = 50; // 한 종류당 최대
+const SEARCH_PREVIEW = 5; // 전체 검색에서 종류마다 먼저 보여 줄 수
+
+// 가게·글·광고 찾기: 찾는 칸과 낱말 나누기는 services/search.js (각 화면의 검색바와 같은 규칙)
+async function searchStores(words, limit) {
+  const all = await storesDb.listStores().catch((e) => {
+    console.error('[챗봇 DB] 검색 중 가게 목록을 못 읽었어요:', e.code || e.message);
+    return [];
+  });
+  const hits = all.filter((s) => search.storeMatches(s, words));
+  return { items: hits.slice(0, limit), total: hits.length, colorOf: catColorOf([...new Set(all.map((s) => s.category))]) };
+}
+
+// 글: 볼 수 없는 성별 게시판 제외
+async function searchPosts(user, words, limit) {
+  const f = boardFilter(user);
+  const w = search.postWhere(words);
+  return db.query(
+    `SELECT ${CARD_COLUMNS} FROM posts
+     WHERE status = 'visible' AND ${f.sql} AND ${w.sql}
+     ORDER BY id DESC LIMIT ?`,
+    [...f.params, ...w.params, limit]
+  );
+}
+
+// 광고: 게시 중인 광고만
+async function searchAds(words, limit) {
+  const w = search.adWhere(words);
+  return db.query(
+    `SELECT ads.id, kind, category, business_name, title, store_name, store_hours, address, dong, contact_name, cover_image, view_count,
+            EXISTS (SELECT 1 FROM ad_files f WHERE f.ad_id = ads.id AND f.kind = 'license') AS has_license,
+            employment_type, job_role, pay_type, pay_amount, work_hours
+     FROM ads
+     WHERE status = 'approved' AND ${w.sql}
+     ORDER BY approved_at DESC, id DESC LIMIT ?`,
+    [...w.params, limit]
+  );
+}
+
+
 router.get('/search', requireLogin, async (req, res, next) => {
   try {
-    const q = String(req.query.q || '').trim().slice(0, 50);
+    const q = search.queryOf(req.query.q);
+    const scope = SEARCH_SCOPES[req.query.in] ? req.query.in : 'all';
+    const want = (k) => scope === 'all' || scope === k;
+    // 전체 검색은 종류마다 몇 개만 (하나 더 읽어서 '더 보기'를 띄울지 판단)
+    const limit = scope === 'all' ? SEARCH_PREVIEW + 1 : SEARCH_MAX + 1;
+    let stores = { items: [], total: 0, colorOf: () => 'none' };
     let posts = [];
+    let adList = [];
     if (q) {
-      const like = '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
-      const f = boardFilter(req.user);
-      posts = await db.query(
-        `SELECT ${CARD_COLUMNS} FROM posts
-         WHERE status = 'visible' AND ${f.sql} AND (title LIKE ? OR body LIKE ?)
-         ORDER BY id DESC LIMIT 50`,
-        [...f.params, like, like]
-      );
+      const words = search.wordsOf(q);
+      [stores, posts, adList] = await Promise.all([
+        want('live') ? searchStores(words, limit) : stores,
+        want('forest') ? searchPosts(req.user, words, limit) : posts,
+        want('ads') ? searchAds(words, limit) : adList,
+      ]);
+      await withReadFlags(req.user.id, posts);
     }
-    await withReadFlags(req.user.id, posts);
-    res.render('search', { title: q ? `"${q}" 검색` : '검색', q, posts });
+    const shown = scope === 'all' ? SEARCH_PREVIEW : SEARCH_MAX;
+    const result = (items, total) => ({ items: items.slice(0, shown), more: (total ?? items.length) > shown });
+    const payTypes = config.ads.payTypes;
+    res.render('search', {
+      title: q ? `"${q}" 검색` : '검색',
+      q,
+      searchIn: scope, // ejs 에서 scope 는 예약어라 이름을 바꿔 넘김
+      // 검색 화면에서는 검색바가 늘 열려 있음
+      searchBar: { ...search.bar('/search', q, SEARCH_SCOPES[scope].placeholder, { in: scope === 'all' ? null : scope }), open: true },
+      // 아래 메뉴 바: 검색을 시작한 메뉴에 불 (전체 검색은 홈)
+      nav: scope === 'all' ? 'home' : scope,
+      scopes: SEARCH_SCOPES,
+      stores: result(stores.items, stores.total),
+      storeTotal: stores.total,
+      posts: result(posts),
+      ads: result(adList),
+      // 카드 partial 에 필요한 것
+      colorOf: stores.colorOf,
+      NONE,
+      coverUrl: adsSvc.coverUrl,
+      dongOf: adsSvc.dongOf,
+      catName: (k) => (adsSvc.CATEGORY.get(k) || {}).name || '기타',
+      empTypes: config.ads.employmentTypes,
+      payText: (a) => (a.pay_type ? `${payTypes[a.pay_type]} ${Number(a.pay_amount).toLocaleString('ko-KR')}원` : ''),
+    });
   } catch (err) {
     next(err);
   }

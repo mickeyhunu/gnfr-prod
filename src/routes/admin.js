@@ -2,6 +2,7 @@
 // 글·댓글은 기록으로 남겨야 해서 관리자는 지우지 않고 가리기만 함
 const express = require('express');
 const db = require('../db');
+const storesDb = require('../services/stores');
 const config = require('../config');
 const { requireLogin, requireAdmin } = require('../middleware/auth');
 const { refreshCommentCount, resolveReports } = require('../services/moderation');
@@ -38,7 +39,8 @@ router.use(async (req, res, next) => {
          (SELECT COUNT(*) FROM posts WHERE status = 'pending') +
          (SELECT COUNT(*) FROM comments WHERE status = 'pending') AS review,
          (SELECT COUNT(DISTINCT target_type, target_id) FROM reports WHERE status = 'open') AS reports,
-         (SELECT COUNT(*) FROM ads WHERE status = 'pending') AS ads,
+         (SELECT COUNT(*) FROM ads WHERE status = 'pending') +
+         (SELECT COUNT(DISTINCT ad_id) FROM ad_reports WHERE status = 'open') AS ads,
          (SELECT COUNT(*) FROM inquiries WHERE status = 'open') AS inquiries`
     );
     res.locals.pending = {
@@ -71,9 +73,13 @@ router.get('/', async (req, res, next) => {
          (SELECT COUNT(*) FROM posts WHERE status <> 'deleted') AS posts,
          (SELECT COUNT(*) FROM posts WHERE created_at >= CURDATE()) AS posts_today,
          (SELECT COUNT(*) FROM comments WHERE created_at >= CURDATE()) AS comments_today,
-         (SELECT COUNT(*) FROM ads WHERE status = 'approved') AS ads_live,
-         (SELECT COUNT(*) FROM stores WHERE is_active = 1) AS stores`
+         (SELECT COUNT(*) FROM ads WHERE status = 'approved') AS ads_live`
     );
+    // 실시간강남 가게 수는 챗봇 DB(INFO_STORE)에서. 못 읽으면 0
+    s.stores = await storesDb.countStores().catch((e) => {
+      console.error('[챗봇 DB] 가게 수를 못 읽었어요:', e.code || e.message);
+      return 0;
+    });
     const recentUsers = await db.query(
       `SELECT id, login_id, real_name, phone, gender, referrer_code, created_at FROM users ORDER BY id DESC LIMIT 5`
     );
@@ -477,6 +483,7 @@ const AD_NOTICES = {
   ad_need_license: '이 업종은 영업허가증·신고증이 있어야 승인할 수 있어요.',
   ad_need_cert: '사업자등록증이 첨부되지 않아 승인할 수 없어요.',
   ad_need_reason: '반려·중단 사유를 적어주세요.',
+  ad_reports_done: '신고를 확인 완료로 바꿨어요.',
 };
 
 router.get('/ads', async (req, res, next) => {
@@ -494,8 +501,20 @@ router.get('/ads', async (req, res, next) => {
       `SELECT id, user_id, kind, category, business_name, b_no, title, status, status_note, nts_status, nts_status_cd, nts_checked_at, view_count, approved_at
        FROM ads WHERE status IN ('approved','suspended') ORDER BY status = 'suspended' DESC, approved_at DESC LIMIT 50`
     );
+    // 신고된 광고 (확인 안 한 신고만, 광고별로 묶음)
+    const reportedAds = await db.query(
+      `SELECT a.id, a.title, a.business_name, a.store_name, a.status, a.user_id, COUNT(*) AS cnt,
+              GROUP_CONCAT(DISTINCT r.reason) AS reasons, MAX(r.created_at) AS last_at,
+              GROUP_CONCAT(NULLIF(r.detail, '') ORDER BY r.id DESC SEPARATOR '\n') AS details
+       FROM ad_reports r JOIN ads a ON a.id = r.ad_id
+       WHERE r.status = 'open'
+       GROUP BY a.id, a.title, a.business_name, a.store_name, a.status, a.user_id
+       ORDER BY cnt DESC, last_at DESC LIMIT 100`
+    );
     res.render('admin/ads', {
       title: '광고 · 관리자',
+      reportedAds,
+      adReportReasons: config.adReportReasons,
       adminTab: 'ads',
       pendingAds,
       liveAds,
@@ -558,6 +577,17 @@ router.post('/ads/:id/approve', async (req, res, next) => {
 });
 
 // 반려(심사 중) / 게시 중단(게시 중): 사유는 신청한 회원에게 보임
+// 광고 신고 확인 완료 (광고는 그대로. 내려야 하면 '게시 중단'을 함께 사용)
+router.post('/ads/:id/reports/resolve', async (req, res, next) => {
+  try {
+    const id = toId(req.params.id);
+    if (id) await db.query(`UPDATE ad_reports SET status = 'resolved' WHERE ad_id = ? AND status = 'open'`, [id]);
+    res.redirect('/admin/ads?notice=ad_reports_done');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/ads/:id/reject', async (req, res, next) => {
   try {
     const id = toId(req.params.id);

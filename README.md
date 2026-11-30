@@ -88,8 +88,10 @@ npm run admin-account -- MASTER
 # 서버(Ubuntu 등)에서
 npm install --omit=dev
 npm install -g pm2
-NODE_ENV=production pm2 start src/app.js --name gangnam-forest
-pm2 save && pm2 startup
+pm2 start ecosystem.config.js   # 설정은 ecosystem.config.js (NODE_ENV=production 포함)
+pm2 save
+pm2 startup                     # 출력되는 "sudo env PATH=... pm2 startup systemd ..." 줄을 그대로 복사해 실행
+# 코드 바꾼 뒤: git pull 하고 pm2 reload gangnam-forest
 ```
 
 - 앞단에 nginx를 두고 3000번 포트로 프록시, **https 필수**(Let's Encrypt 무료 인증서)

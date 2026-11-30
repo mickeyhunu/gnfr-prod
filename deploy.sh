@@ -3,7 +3,7 @@ ssh -i .\gnfrKey.pem ubuntu@3.37.79.144 --- cmd에서 우분투 접속
 
 
 @pm2
-pm2 start server.js --name gangnamforest  --- pm2 실행
+pm2 start src/app.js --name gangnam-forest
 pm2 startup    --- 부팅시 자동 실행 등록
 pm2 save
 

@@ -5,7 +5,8 @@
 const sanitizeHtml = require('sanitize-html');
 const storage = require('./storage');
 
-const IMG_SRC = /^\/ad-img\/[0-9a-f]{32}\.(jpg|png|webp)$/;
+// /ad-img/… 는 저장된 이미지, /ads/tmp-img/… 는 아직 저장 전 임시 이미지 (services/ad-images 가 저장할 때 바꿈)
+const IMG_SRC = /^\/(ad-img\/[0-9a-f]{32}\.(jpg|png|webp)|ads\/tmp-img\/[0-9a-f]{32}\.webp)$/;
 const S3_NAME = /\/ad-images\/([0-9a-f]{32}\.webp)$/;
 
 // 에디터가 보낸 S3 주소 → /ad-img/<이름> (지금 설정한 버킷 주소일 때만)
@@ -43,6 +44,7 @@ const OPTIONS = {
   allowedTags: ['p', 'br', 'h2', 'h3', 'strong', 'b', 'em', 'i', 'u', 's', 'blockquote', 'ul', 'ol', 'li', 'img', 'hr', 'div', 'span'],
   allowedAttributes: { img: ['src', 'alt'] },
   allowedClasses: {
+    img: ['img-w25', 'img-w50', 'img-w75'], // 사진 크기 (에디터의 사진 도구)
     span: SPAN_CLASSES,
     p: ALIGN_CLASSES,
     div: ALIGN_CLASSES,

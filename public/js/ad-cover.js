@@ -1,4 +1,4 @@
-// 광고 등록 2단계: 대표 이미지 고르기 → 바로 올려서 작성 중 광고에 저장, 미리보기 바꿈
+// 광고 등록·수정: 대표 이미지 칸을 누르면 사진 고르기 → 임시로 올려 미리보기 (저장할 때 S3 로), ✕ 로 빼기
 (function () {
   var box = document.querySelector('[data-ad-cover]');
   if (!box) return;
@@ -16,11 +16,13 @@
     status.textContent = msg || '';
     status.classList.toggle('is-error', !!isError);
   };
+  // 사진이 있으면 칸에 사진 + ✕, 없으면 점선 칸에 + 만
   var setCover = function (url, isSet) {
-    img.src = url;
+    if (isSet) img.src = url; else img.removeAttribute('src');
+    img.hidden = !isSet;
     box.classList.toggle('is-default', !isSet);
     remove.hidden = !isSet;
-    pick.textContent = isSet ? '사진 바꾸기' : '사진 고르기';
+    pick.setAttribute('aria-label', isSet ? '대표 이미지 바꾸기' : '대표 이미지 고르기');
   };
   var send = function (path, body, doneMsg, isSet) {
     if (busy) return;
@@ -48,6 +50,6 @@
     send('/ads/cover' + q, fd, '대표 이미지를 넣었어요.', true);
   });
   remove.addEventListener('click', function () {
-    send('/ads/cover/remove' + q, null, '기본 이미지로 바꿨어요.', false);
+    send('/ads/cover/remove' + q, null, '대표 이미지를 뺐어요. 기본 이미지가 들어가요.', false);
   });
 })();

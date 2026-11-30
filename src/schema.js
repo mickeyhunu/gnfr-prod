@@ -59,6 +59,8 @@ const ADDED_COLUMNS = [
   ['ads', 'wechat_id', 'VARCHAR(50) NULL AFTER line_id'],
   ['ads', 'telegram_id', 'VARCHAR(50) NULL AFTER wechat_id'],
   ['ads', 'employment_type', "ENUM('employ','dispatch','contract','delegate') NULL AFTER telegram_id"],
+  // 광고 사업장 주소 (1단계에서 카카오 주소 검색으로 받음)
+  ['ads', 'biz_address', 'VARCHAR(200) NULL AFTER owner_name'],
   // 가게 지도 위치 (비워두면 지도에서 주소로 위치를 찾음)
   ['stores', 'lat', 'DECIMAL(10,7) NULL AFTER address'],
   ['stores', 'lng', 'DECIMAL(10,7) NULL AFTER lat'],
@@ -79,7 +81,7 @@ const CHANGED_COLUMNS = [
 
 // 나중에 NULL 허용으로 바뀐 칸: [테이블, 칸, 새 정의]
 const NULLABLE_COLUMNS = [
-  // 광고: 1단계가 사업자번호 상태조회만 하도록 바뀌어 대표자·개업일자는 안 받음
+  // 광고: 개업일자는 안 받음 (대표자는 다시 1단계에서 받음)
   ['ads', 'owner_name', 'VARCHAR(30) NULL'],
   ['ads', 'open_date', 'DATE NULL'],
 ];

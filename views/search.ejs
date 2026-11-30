@@ -1,23 +1,67 @@
 <%- include('partials/head', { title }) %>
-<form method="get" action="/search" class="search-bar" role="search">
-  <a href="/forest" class="icon-btn" aria-label="뒤로">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-  </a>
-  <label for="q" class="sr-only">검색어</label>
-  <input id="q" name="q" type="search" value="<%= q %>" maxlength="50" placeholder="제목이나 내용으로 검색" autocomplete="off" <%= q ? '' : 'autofocus' %>>
-  <button type="submit" class="search-go">검색</button>
-</form>
+<%
+  // 검색 범위: all(전체) / live(가게) / forest(글) / ads(광고)  (routes/pages.js)
+  const href = (k) => '/search?' + [k === 'all' ? '' : 'in=' + k, q ? 'q=' + encodeURIComponent(q) : ''].filter(Boolean).join('&');
+  const nothing = !stores.items.length && !posts.items.length && !ads.items.length;
+  const what = { all: '가게, 글, 광고', live: '가게', forest: '글', ads: '광고' }[searchIn];
+%>
+
+<nav class="chips search-scopes" aria-label="검색 범위">
+  <% Object.keys(scopes).forEach(function (k) { %>
+    <a href="<%= href(k) %>" class="chip<%= searchIn === k ? ' on' : '' %>" <%- searchIn === k ? 'aria-current="page"' : '' %>><%= scopes[k].label %></a>
+  <% }) %>
+</nav>
 
 <main class="list">
   <% if (!q) { %>
-    <p class="empty">찾고 싶은 글의 제목이나 내용을 입력해 주세요.</p>
-  <% } else if (!posts.length) { %>
-    <p class="empty">"<%= q %>"에 맞는 글이 없어요.</p>
+    <p class="empty"><%= searchIn === 'live' ? '가게 이름, 업종, 동, 주소로 찾아요. (예: 역삼동 하이퍼블릭)' : searchIn === 'forest' ? '글 제목, 내용, 게시판 이름으로 찾아요.' : searchIn === 'ads' ? '광고 제목, 내용, 업체명, 지역, 업종으로 찾아요.' : '가게, 글, 광고를 한 번에 찾아요. 띄어 쓰면 모든 낱말이 들어간 것만 보여요.' %></p>
+  <% } else if (nothing) { %>
+    <p class="empty">"<%= q %>"에 맞는 <%= what %>가 없어요.</p>
   <% } else { %>
-    <p class="list-note">"<%= q %>" 검색 결과 <%= posts.length %><%= posts.length >= 50 ? '개 이상' : '개' %></p>
-    <% posts.forEach(function (p) { %>
-      <%- include('partials/post-card', { p, rank: null }) %>
-    <% }) %>
+
+    <% if (stores.items.length) { %>
+      <section class="search-group" aria-labelledby="sg-live">
+        <div class="search-group-head">
+          <h2 id="sg-live">실시간강남 가게 <span class="search-count"><%= storeTotal %></span></h2>
+          <% if (searchIn === 'all' && stores.more) { %><a href="<%= href('live') %>" class="link-sm">더 보기</a><% } %>
+        </div>
+        <ul class="store-list">
+          <% stores.items.forEach(function (s) { %>
+            <li><%- include('partials/store-card', { s, colorOf, NONE }) %></li>
+          <% }) %>
+        </ul>
+      </section>
+    <% } %>
+
+    <% if (posts.items.length) { %>
+      <section class="search-group" aria-labelledby="sg-forest">
+        <div class="search-group-head">
+          <h2 id="sg-forest">숲 글 <span class="search-count"><%= posts.items.length %><%= posts.more ? '+' : '' %></span></h2>
+          <% if (searchIn === 'all' && posts.more) { %><a href="<%= href('forest') %>" class="link-sm">더 보기</a><% } %>
+        </div>
+        <% posts.items.forEach(function (p) { %>
+          <%- include('partials/post-card', { p, rank: null }) %>
+        <% }) %>
+      </section>
+    <% } %>
+
+    <% if (ads.items.length) { %>
+      <section class="search-group" aria-labelledby="sg-ads">
+        <div class="search-group-head">
+          <h2 id="sg-ads">광고 <span class="search-count"><%= ads.items.length %><%= ads.more ? '+' : '' %></span></h2>
+          <% if (searchIn === 'all' && ads.more) { %><a href="<%= href('ads') %>" class="link-sm">더 보기</a><% } %>
+        </div>
+        <div class="ad-list">
+          <% ads.items.forEach(function (a) { %>
+            <%- include('partials/ad-card', { a, coverUrl, catName, dongOf, empTypes, payText }) %>
+          <% }) %>
+        </div>
+      </section>
+    <% } %>
+
+    <% if (searchIn !== 'all' && (stores.more || posts.more || ads.more)) { %>
+      <p class="list-note">결과가 많아서 <%= 50 %>개까지만 보여요. 검색어를 더 자세히 적어 보세요.</p>
+    <% } %>
   <% } %>
 </main>
 <%- include('partials/foot') %>

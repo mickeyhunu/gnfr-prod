@@ -3,6 +3,19 @@ const rateLimit = require('express-rate-limit');
 const db = require('../db');
 const notify = require('../services/notify');
 const config = require('../config');
+const search = require('../services/search');
+const filters = require('../services/filters');
+
+// 숲 필터 (칩 바의 '필터' 버튼): 기간 · 정렬. 정렬 기본값은 전체=최신순, 핫=추천순
+const FOREST_PERIODS = { all: '전체', day: '최근 하루', week: '최근 일주일', month: '최근 한 달' };
+const PERIOD_DAYS = { day: 1, week: 7, month: 30 };
+const FOREST_SORTS = { new: '최신순', up: '추천순', comments: '댓글순', views: '조회순' };
+const FOREST_ORDER = {
+  new: 'id DESC',
+  up: 'CAST(up_count AS SIGNED) - CAST(down_count AS SIGNED) DESC, id DESC',
+  comments: 'comment_count DESC, id DESC',
+  views: 'view_count DESC, id DESC',
+};
 const { requireLogin, requireActive } = require('../middleware/auth');
 const { findFlagWords } = require('../services/helpers');
 const { refreshCommentCount } = require('../services/moderation');
@@ -65,7 +78,27 @@ router.get('/forest', requireLogin, async (req, res, next) => {
     const genderChips = genderBoardNames
       .map((name) => ({ name, readable: canReadBoard(req.user, name) }))
       .filter((c) => c.readable || !req.user.gender);
-    const listView = { nav: 'forest', tab, board, page, genderChips, feedView };
+    // 위쪽 검색바: 제목·내용·게시판 이름에 검색어가 들어간 글만 (지금 고른 게시판·핫 안에서)
+    const searchQ = search.queryOf(req.query.q);
+    const searchF = search.fieldOf('forest', req.query.f);
+    // 필터 판: 기간·정렬
+    const sortDef = tab === 'hot' ? 'up' : 'new';
+    const period = filters.pick(req.query.period, Object.keys(FOREST_PERIODS), 'all');
+    const sort = filters.pick(req.query.sort, Object.keys(FOREST_SORTS), sortDef);
+    const fp = filters.panel({
+      action: '/forest',
+      keep: { tab: tab === 'hot' ? 'hot' : null, board },
+      groups: [
+        { name: 'period', legend: '기간', value: period, def: 'all', options: Object.entries(FOREST_PERIODS) },
+        { name: 'sort', legend: '정렬', value: sort, def: sortDef, options: Object.entries(FOREST_SORTS) },
+      ],
+      q: searchQ,
+      f: searchF,
+    });
+    const searchBar = search.bar('/forest', searchQ, '글 제목, 내용으로 검색', { tab: tab === 'hot' ? 'hot' : null, board, ...fp.values }, 'forest', searchF);
+    // 칩·쪽 넘김·보기 전환 링크에 붙일 검색어·필터
+    const listQs = [searchBar.qs, fp.qs].filter(Boolean).join('&');
+    const listView = { nav: 'forest', tab, board, page, genderChips, feedView, searchQ, searchBar, fp, sort, listQs };
 
     // 다른 성별 게시판(또는 성별 확인 전): 글 대신 안내만
     if (board && !canReadBoard(req.user, board)) {
@@ -73,7 +106,8 @@ router.get('/forest', requireLogin, async (req, res, next) => {
     }
 
     // 핫 게시판은 모든 게시판의 글을 보여주고, 볼 수 없는 성별 게시판 글은 제목만 가림 (아래)
-    const filter = tab === 'hot' && !board ? { sql: '1=1', params: [] } : boardFilter(req.user);
+    //   검색 중에는 볼 수 없는 게시판 글을 빼야 함 (가린 제목·내용이 검색으로 드러나지 않게)
+    const filter = tab === 'hot' && !board && !searchQ ? { sql: '1=1', params: [] } : boardFilter(req.user);
     const where = [`status = 'visible'`, filter.sql];
     const params = [...filter.params];
     if (board) {
@@ -85,7 +119,16 @@ router.get('/forest', requireLogin, async (req, res, next) => {
       where.push('CAST(up_count AS SIGNED) - CAST(down_count AS SIGNED) >= ?');
       params.push(config.hotThreshold);
     }
-    const order = tab === 'hot' ? 'CAST(up_count AS SIGNED) - CAST(down_count AS SIGNED) DESC, id DESC' : 'id DESC';
+    if (searchQ) {
+      const w = search.postWhere(search.wordsOf(searchQ), searchF);
+      where.push(w.sql);
+      params.push(...w.params);
+    }
+    if (period !== 'all') {
+      where.push('created_at >= UTC_TIMESTAMP() - INTERVAL ? DAY');
+      params.push(PERIOD_DAYS[period]);
+    }
+    const order = FOREST_ORDER[sort];
 
     const posts = await db.query(
       `SELECT id, board, title, LEFT(body, 120) AS preview, up_count, down_count, comment_count, view_count, created_at

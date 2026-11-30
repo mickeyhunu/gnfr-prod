@@ -19,14 +19,20 @@
 </head>
 <body>
 <div class="app<%= locals.bodyClass ? ' ' + bodyClass : '' %><%= locals.nav ? ' has-tabbar' : '' %>">
+<%# hideSite 가 true 면 위쪽 로고 줄을 그리지 않음 (가게 상세 채팅방 화면) %>
+<% if (!locals.hideSite) { %>
 <header class="site">
   <%- include('logo') %>
   <div class="site-actions">
     <% if (locals.user) { %>
       <% if (user.role === 'admin') { %><a href="/admin" class="link-sm">관리</a><% } %>
-      <a href="/search" class="icon-btn" aria-label="검색">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      </a>
+      <% const searchIcon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'; %>
+      <% if (locals.searchBar) { %>
+        <%# 이 화면에서 바로 검색: 누르면 아래 검색바가 열림 (public/js/app.js) %>
+        <button type="button" class="icon-btn" data-search-toggle aria-controls="site-search" aria-expanded="<%= searchBar.q || searchBar.open ? 'true' : 'false' %>" aria-label="검색"><%- searchIcon %></button>
+      <% } else { %>
+        <a href="/search" class="icon-btn" aria-label="검색"><%- searchIcon %></a>
+      <% } %>
       <% const nc = locals.notifCount || 0; %>
       <a href="/notifications" class="icon-btn notif-btn" aria-label="알림<%= nc ? ' ' + nc + '개 새로 옴' : '' %>">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -38,7 +44,25 @@
       <a href="/login" class="link-sm">로그인</a>
     <% } %>
   </div>
+  <% if (locals.user && locals.searchBar) { %>
+    <%# 화면 안 검색바 (services/search.js bar()). 검색어가 있으면 열린 채로 %>
+    <form method="get" action="<%= searchBar.action %>" class="site-search" id="site-search" role="search" <%= searchBar.manual ? '' : 'data-live-search' %> <%= searchBar.q || searchBar.open ? '' : 'hidden' %>>
+      <% searchBar.keep.forEach(function ([k, v]) { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% }) %>
+      <% if (searchBar.fields.length) { %>
+        <label for="site-f" class="sr-only">검색 조건</label>
+        <select id="site-f" name="f" class="site-search-field" data-search-field>
+          <% searchBar.fields.forEach(function ([k, label]) { %><option value="<%= k %>" <%= searchBar.field === k ? 'selected' : '' %>><%= label %></option><% }) %>
+        </select>
+      <% } %>
+      <label for="site-q" class="sr-only">검색어</label>
+      <input id="site-q" name="q" type="search" value="<%= searchBar.q %>" maxlength="50" placeholder="<%= searchBar.placeholder %>" autocomplete="off" enterkeyhint="search" <%= searchBar.open && !searchBar.q ? 'autofocus' : '' %>>
+      <% if (searchBar.q) { %><a href="<%= searchBar.clearHref %>" class="site-search-clear" aria-label="검색 지우기">✕</a><% } %>
+      <%# 입력하면 바로 검색되는 화면은 검색 버튼 없음 (엔터로도 검색). 홈(manual)은 검색 버튼으로 검색 %>
+      <% if (searchBar.manual) { %><button type="submit" class="search-go">검색</button><% } %>
+    </form>
+  <% } %>
 </header>
+<% } %>
 <% if (locals.needsReferral && locals.path !== '/me') { %>
 <a href="/me#referral" class="referral-strip">추천인 코드를 등록하면 글·댓글·추천을 할 수 있어요 ›</a>
 <% } %>

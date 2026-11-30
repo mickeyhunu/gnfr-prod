@@ -45,7 +45,11 @@
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* 지원 안 하는 브라우저 */ }
 
   var sync = function () {
+    // 고른 사진 표시(data-picked)는 저장하지 않음
+    var picked = area.querySelector('img[data-picked]');
+    if (picked) picked.removeAttribute('data-picked');
     textarea.value = area.innerHTML;
+    if (picked) picked.setAttribute('data-picked', '');
     area.classList.toggle('is-empty', !area.textContent.trim() && !area.querySelector('img'));
   };
 
@@ -254,6 +258,104 @@
     if (imageInput.files[0]) upload(imageInput.files[0]);
     imageInput.value = '';
   });
+
+  // ── 사진 도구: 본문 사진을 누르면 골라지고, 도구 줄로 위치·정렬·크기·삭제 ──
+  //   정렬은 사진이 든 문단의 al-center / al-right, 크기는 사진의 img-w25 / img-w50 / img-w75 (100% 는 class 없음)
+  var tools = root.querySelector('[data-img-tools]');
+  var pickedImg = null;
+  var SIZES = ['img-w25', 'img-w50', 'img-w75'];
+  // 사진이 문단 안에 혼자 있게 (정렬·옮기기가 사진 하나에만 적용되도록)
+  var ownBlock = function (img) {
+    var block = img.closest(BLOCKS);
+    if (!block || !area.contains(block)) {
+      block = document.createElement('p');
+      img.parentNode.insertBefore(block, img);
+      block.appendChild(img);
+    } else if (block.childNodes.length > 1) {
+      var p = document.createElement('p');
+      if (block.classList.contains('al-center')) p.className = 'al-center';
+      if (block.classList.contains('al-right')) p.className = 'al-right';
+      block.parentNode.insertBefore(p, block.nextSibling);
+      p.appendChild(img);
+      if (!block.textContent.trim() && !block.querySelector('img')) block.remove();
+      block = p;
+    }
+    return block;
+  };
+  var showTools = function () {
+    if (!tools) return;
+    tools.hidden = !pickedImg;
+    if (!pickedImg) return;
+    var block = pickedImg.closest(BLOCKS);
+    var at = block && block.classList.contains('al-center') ? 'center' : block && block.classList.contains('al-right') ? 'right' : 'left';
+    var size = SIZES.filter(function (c) { return pickedImg.classList.contains(c); })[0];
+    tools.querySelectorAll('[data-img-align]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-img-align') === at ? 'true' : 'false'); });
+    tools.querySelectorAll('[data-img-size]').forEach(function (b) { b.setAttribute('aria-pressed', (size ? 'img-w' + b.getAttribute('data-img-size') === size : b.getAttribute('data-img-size') === '100') ? 'true' : 'false'); });
+  };
+  var pick = function (img) {
+    if (pickedImg) pickedImg.removeAttribute('data-picked');
+    pickedImg = img && area.contains(img) ? img : null;
+    if (pickedImg) pickedImg.setAttribute('data-picked', '');
+    showTools();
+  };
+  area.addEventListener('click', function (e) {
+    var img = e.target.closest && e.target.closest('img');
+    pick(img && area.contains(img) ? img : null);
+  });
+  document.addEventListener('click', function (e) { if (!root.contains(e.target)) pick(null); });
+  area.addEventListener('keydown', function (e) {
+    if (pickedImg && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      removePicked();
+    } else if (pickedImg) {
+      pick(null);
+    }
+  });
+  var removePicked = function () {
+    var block = pickedImg.closest(BLOCKS);
+    pickedImg.remove();
+    if (block && area.contains(block) && !block.textContent.trim() && !block.querySelector('img')) block.remove();
+    pick(null);
+    sync();
+    say('사진을 지웠어요.');
+  };
+  if (tools) {
+    tools.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
+    tools.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b || !pickedImg) return;
+      if (b.hasAttribute('data-img-remove')) { removePicked(); return; }
+      var block = ownBlock(pickedImg);
+      if (b.hasAttribute('data-img-align')) {
+        var where = b.getAttribute('data-img-align');
+        block.classList.remove('al-center', 'al-right');
+        if (where !== 'left') block.classList.add('al-' + where);
+        if (!block.className) block.removeAttribute('class');
+      } else if (b.hasAttribute('data-img-size')) {
+        SIZES.forEach(function (c) { pickedImg.classList.remove(c); });
+        var v = b.getAttribute('data-img-size');
+        if (v !== '100') pickedImg.classList.add('img-w' + v);
+        if (!pickedImg.className) pickedImg.removeAttribute('class');
+      } else if (b.hasAttribute('data-img-move')) {
+        var up = b.getAttribute('data-img-move') === 'up';
+        var sib = up ? block.previousElementSibling : block.nextElementSibling;
+        if (sib) {
+          if (up) block.parentNode.insertBefore(block, sib);
+          else block.parentNode.insertBefore(sib, block);
+          pickedImg.scrollIntoView({ block: 'nearest' });
+        }
+      }
+      showTools();
+      sync();
+    });
+  }
+  // 위쪽 글자 정렬 버튼도 사진을 골라 둔 상태면 그 사진에 적용
+  bar.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-align]');
+    if (!b || !pickedImg || !tools) return;
+    var t = tools.querySelector('[data-img-align="' + b.getAttribute('data-align') + '"]');
+    if (t) t.click();
+  }, true);
 
   if (form) form.addEventListener('submit', sync);
   sync();

@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS ads (
   closed_days    VARCHAR(30) NULL,
   b_no           CHAR(10) NOT NULL,
   owner_name     VARCHAR(30) NULL,
+  biz_address    VARCHAR(200) NULL,
   open_date      DATE NULL,
   title          VARCHAR(60) NOT NULL,
   body           VARCHAR(1000) NOT NULL,
@@ -211,6 +212,22 @@ CREATE TABLE IF NOT EXISTS ads (
 ) ENGINE=InnoDB;
 
 -- 광고 첨부 서류: 파일은 uploads/licenses/ (공개 폴더 아님), 운영자만 /admin/ads/files/:id 로 열람
+-- 광고 신고: 광고를 보는 회원이 신고, 운영자가 광고 화면에서 확인 (한 사람이 한 광고에 한 번)
+CREATE TABLE IF NOT EXISTS ad_reports (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  ad_id       INT UNSIGNED NOT NULL,
+  reporter_id INT UNSIGNED NOT NULL,
+  reason      VARCHAR(20)  NOT NULL,
+  detail      VARCHAR(500) NULL,
+  status      ENUM('open','resolved') NOT NULL DEFAULT 'open',
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_ad_report_once (reporter_id, ad_id),
+  KEY idx_ad_reports_open (status, ad_id),
+  CONSTRAINT fk_ad_reports_ad FOREIGN KEY (ad_id) REFERENCES ads(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ad_reports_user FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS ad_files (
   id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
   ad_id      INT UNSIGNED NOT NULL,

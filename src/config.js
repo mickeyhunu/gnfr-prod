@@ -51,6 +51,14 @@ module.exports = {
   kakaoJsKey: (process.env.KAKAO_JAVASCRIPT_KEY || '').trim(),
   // DB: 내 컴퓨터는 .env.local 의 로컬 MySQL, 운영(.env.local 없음)은 .env 의 AWS RDS
   db: dbConfig(),
+  // 실시간강남 가게 목록: 챗봇 DB(chatBot_DB.INFO_STORE)에서 읽기만 함. HOST 가 비면 가게 목록이 비어 보임
+  chatbotDb: {
+    host: env('CHATBOT_MYSQL_HOST'),
+    port: Number(env('CHATBOT_MYSQL_PORT') || 3306),
+    user: env('CHATBOT_MYSQL_USER'),
+    password: process.env.CHATBOT_MYSQL_PASSWORD || '',
+    database: env('CHATBOT_MYSQL_DATABASE') || 'chatBot_DB',
+  },
   sessionSecret: required('SESSION_SECRET'),
   phonePepper: required('PHONE_PEPPER'),
   // true 이면 회원가입 때 인증번호 확인을 건너뜀 (임시). 실제 운영 전에는 false 로
@@ -176,6 +184,14 @@ module.exports = {
     },
     openLimit: 5, // 답변을 기다리는 문의는 한 사람당 이 개수까지
     bodyMax: 2000,
+  },
+  // 광고 신고 이유
+  adReportReasons: {
+    fake: '허위·과장 광고',
+    illegal: '불법·성매매 암시',
+    prepaid: '선불금(마이킹) 요구',
+    closed: '폐업·연락 안 됨',
+    etc: '기타',
   },
   reportReasons: {
     target: '특정인 저격·신상 노출',

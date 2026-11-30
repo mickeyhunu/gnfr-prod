@@ -17,6 +17,8 @@
         <dl>
           <dt>상호</dt><dd><%= a.business_name %></dd>
           <dt>사업자번호</dt><dd><%= a.b_no.slice(0, 3) %>-<%= a.b_no.slice(3, 5) %>-<%= a.b_no.slice(5) %></dd>
+          <dt>대표자</dt><dd><%= a.owner_name || '-' %></dd>
+          <dt>사업장 주소</dt><dd><%= a.biz_address || '-' %></dd>
           <dt>국세청 상태</dt><dd><span class="<%= a.nts_status_cd === '01' ? 'nts-ok' : 'nts-bad' %>"><%= a.nts_status || '확인 전' %></span><% if (a.nts_tax_type) { %> · <%= a.nts_tax_type %><% } %><% if (a.nts_checked_at) { %> (<%= h.timeAgo(a.nts_checked_at) %> 확인)<% } %></dd>
           <dt>첨부 서류</dt>
           <dd>
@@ -54,6 +56,44 @@
             <button type="submit" class="btn-sm danger">반려</button>
           </form>
         </div>
+        </div>
+      </details>
+    <% }) %>
+    </div>
+
+    <h2>신고된 광고</h2>
+    <% if (!reportedAds.length) { %><p class="empty-sm">확인할 신고가 없어요.</p><% } %>
+    <div class="admin-list">
+    <% reportedAds.forEach(function (a) { %>
+      <details class="admin-row admin-ad">
+        <summary>
+          <span class="tag warn">신고 <%= a.cnt %></span>
+          <span class="admin-row-title"><%= a.title %></span>
+          <span class="admin-row-side"><%= a.store_name || a.business_name %></span>
+        </summary>
+        <div class="admin-row-body">
+          <div class="meta">
+            <span>#<%= a.id %></span>
+            <span><%= a.status === 'approved' ? '게시 중' : a.status === 'suspended' ? '중단' : a.status %></span>
+            <span>마지막 신고 <%= h.timeAgo(a.last_at) %></span>
+            <a href="/admin/users?q=%23<%= a.user_id %>">회원 #<%= a.user_id %></a>
+          </div>
+          <p>이유: <%= String(a.reasons || '').split(',').map(function (k) { return adReportReasons[k] || k; }).join(', ') %></p>
+          <% if (a.details) { %><ul class="doc-list"><% String(a.details).split('\n').slice(0, 10).forEach(function (d) { %><li><%= d %></li><% }) %></ul><% } %>
+          <a href="/ads/<%= a.id %>" class="admin-link">광고 보기</a>
+          <div class="admin-actions">
+            <form method="post" action="/admin/ads/<%= a.id %>/reports/resolve">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn-sm">확인 완료</button>
+            </form>
+            <% if (a.status === 'approved') { %>
+              <form method="post" action="/admin/ads/<%= a.id %>/reject" class="reject-form">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <input name="note" maxlength="200" placeholder="중단 사유 (신청한 회원에게 보여요)" required aria-label="중단 사유">
+                <button type="submit" class="btn-sm danger">게시 중단</button>
+              </form>
+            <% } %>
+          </div>
         </div>
       </details>
     <% }) %>

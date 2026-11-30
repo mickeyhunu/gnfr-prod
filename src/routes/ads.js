@@ -13,6 +13,34 @@ const { requireLogin, requireActive } = require('../middleware/auth');
 const nts = require('../services/nts');
 const ads = require('../services/ads');
 const richtext = require('../services/richtext');
+const adImages = require('../services/ad-images');
+const ranks = require('../services/ranks');
+const search = require('../services/search');
+const filters = require('../services/filters');
+
+// 광고 필터 (칩 바의 '필터' 버튼): 영업 중만 · 동네 · 정렬
+const AD_SORTS = { score: '추천순', new: '최신순', views: '조회순' };
+const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']; // ads.closed_days 에 쓰는 요일 값
+
+// 지금(한국 시간) 영업 중인 광고 조건 → { sql, params }
+//   hours_open·hours_close 는 'HH:MM' (24시간은 00:00~24:00), 마감이 오픈보다 이르면 다음날 마감
+//   휴무 요일은 그 영업이 시작된 날 기준 (실시간강남 가게와 같은 규칙)
+function adOpenNow(now = new Date()) {
+  const kst = new Date(now.getTime() + 9 * 3600 * 1000);
+  const hm = String(kst.getUTCHours()).padStart(2, '0') + ':' + String(kst.getUTCMinutes()).padStart(2, '0');
+  const today = DAY_KEYS[kst.getUTCDay()];
+  const yesterday = DAY_KEYS[(kst.getUTCDay() + 6) % 7];
+  const off = (day) => [`FIND_IN_SET(?, IFNULL(ads.closed_days, '')) = 0`, day];
+  const [offToday, t] = off(today);
+  const [offYday, y] = off(yesterday);
+  return {
+    sql: `(ads.hours_open IS NOT NULL AND ads.hours_close IS NOT NULL AND (
+      (ads.hours_open < ads.hours_close AND ? >= ads.hours_open AND ? < ads.hours_close AND ${offToday})
+      OR (ads.hours_open > ads.hours_close AND ((? >= ads.hours_open AND ${offToday}) OR (? < ads.hours_close AND ${offYday})))
+    ))`,
+    params: [hm, hm, t, hm, t, hm, y],
+  };
+}
 
 const router = express.Router();
 
@@ -80,22 +108,92 @@ function payText(a) {
 // ── 목록 ─────────────────────────────────────────────
 router.get('/ads', requireLogin, async (req, res, next) => {
   try {
-    // 한 목록: 구인광고(kind='job')가 먼저, 그다음 기타광고 (각각 최근 승인 순)
+    // 노출 순서: 광고를 올린 회원의 활동 점수(글·댓글·받은 추천, services/ranks) 높은 순 → 같으면 최근 승인 순
+    //   커뮤니티에서 활발한 회원의 광고가 위로 (점수는 config.ranks.points)
     // cat=job 은 업종이 아니라 '구인구직' 묶음: 구인광고(kind='job')만 모아 보기
     const cat = req.query.cat === 'job' || ads.CATEGORY.has(req.query.cat) ? req.query.cat : null;
-    const where = cat === 'job' ? "AND kind = 'job'" : cat ? 'AND category = ?' : '';
+    // 위쪽 검색바: 제목·내용·업체명·지역·업종 등에 검색어가 들어간 광고만 (services/search.js)
+    const searchQ = search.queryOf(req.query.q);
+    const searchF = search.fieldOf('ads', req.query.f);
+    const sw = search.adWhere(search.wordsOf(searchQ), searchF);
+    // 필터 판: 동네 목록은 게시 중인 광고의 동 (많은 순)
+    const dongRows = await db.query("SELECT dong, address FROM ads WHERE status = 'approved'");
+    const dongCounts = {};
+    for (const r of dongRows) { const d = ads.dongOf(r.dong, r.address); if (d) dongCounts[d] = (dongCounts[d] || 0) + 1; }
+    const dongs = Object.keys(dongCounts).sort((a, b) => dongCounts[b] - dongCounts[a] || a.localeCompare(b, 'ko'));
+    const fOpen = req.query.open === '1';
+    const fDong = filters.pick(req.query.dong, dongs, '');
+    const sort = filters.pick(req.query.sort, Object.keys(AD_SORTS), 'score');
+    const view = req.query.view === 'map' ? 'map' : 'list';
+    const fp = filters.panel({
+      action: '/ads',
+      keep: { cat, view: view === 'map' ? 'map' : null },
+      toggles: [
+        { name: 'open', label: '지금 영업 중인 곳만 보기', on: fOpen, dot: true },
+      ],
+      groups: [
+        { name: 'dong', legend: '동네', value: fDong, def: '', options: [['', '전체'], ...dongs.map((d) => [d, d, dongCounts[d]])] },
+        { name: 'sort', legend: '정렬', value: sort, def: 'score', options: Object.entries(AD_SORTS) },
+      ],
+      q: searchQ,
+      f: searchF,
+    });
+    const parts = [];
+    const whereParams = [];
+    if (cat === 'job') parts.push("kind = 'job'");
+    else if (cat) { parts.push('category = ?'); whereParams.push(cat); }
+    if (searchQ) { parts.push(sw.sql); whereParams.push(...sw.params); }
+    if (fOpen) { const o = adOpenNow(); parts.push(o.sql); whereParams.push(...o.params); }
+    if (fDong) { parts.push('(ads.dong = ? OR ads.address LIKE ?)'); whereParams.push(fDong, search.likeOf(fDong)); }
+    const where = parts.map((p) => 'AND ' + p).join(' ');
     const page = Math.max(1, Math.min(500, Number(req.query.page) || 1));
+    const score = ranks.scoreSql('ads.user_id');
+    // 정렬: 추천순(기본, 활동 점수) · 최신순 · 조회순
+    const order = {
+      score: `${score.expr} DESC, approved_at DESC, ads.id DESC`,
+      new: 'approved_at DESC, ads.id DESC',
+      views: 'view_count DESC, ads.id DESC',
+    }[sort];
     const rows = await db.query(
-      `SELECT id, kind, category, business_name, title, store_name, store_hours, address, dong, contact_name, cover_image, view_count,
+      `SELECT ads.id, kind, category, business_name, title, store_name, store_hours, address, dong, contact_name, cover_image, view_count,
               EXISTS (SELECT 1 FROM ad_files f WHERE f.ad_id = ads.id AND f.kind = 'license') AS has_license,
               employment_type, job_role, pay_type, pay_amount, work_hours, approved_at
-       FROM ads WHERE status = 'approved' ${where}
-       ORDER BY kind = 'job' DESC, approved_at DESC, id DESC LIMIT ? OFFSET ?`,
-      [...(cat && cat !== 'job' ? [cat] : []), PAGE + 1, (page - 1) * PAGE]
+       FROM ads ${score.join}
+       WHERE ads.status = 'approved' ${where}
+       ORDER BY ${order} LIMIT ? OFFSET ?`,
+      [...whereParams, PAGE + 1, (page - 1) * PAGE]
     );
     const mine = await db.one(`SELECT COUNT(*) AS n FROM ads WHERE user_id = ? AND status NOT IN ('ended','draft')`, [req.user.id]);
+    // 지도로 보기: 실시간강남처럼 광고 주소에 핀 (주소 → 좌표는 브라우저의 카카오 지도 SDK 가 찾음, public/js/ads-map.js)
+    let mapData = [];
+    if (view === 'map') {
+      const all = await db.query(
+        `SELECT ads.id, kind, category, business_name, store_name, store_hours, title, address, dong, contact_name, cover_image
+         FROM ads ${score.join}
+         WHERE ads.status = 'approved' AND ads.address <> '' ${where}
+         ORDER BY ${order} LIMIT 300`,
+        whereParams
+      );
+      mapData = all.map((a) => ({
+        id: a.id,
+        job: a.kind === 'job',
+        head: [ads.dongOf(a.dong, a.address), a.store_name || a.business_name].filter(Boolean).join(' '),
+        name: a.store_name || a.business_name,
+        title: a.title,
+        category: (ads.CATEGORY.get(a.category) || {}).name || '기타',
+        contact: a.contact_name || '',
+        hours: a.store_hours || '',
+        // 지도 검색은 상세 주소(층·호수, 괄호)를 뺀 기본 주소로
+        query: String(a.address).replace(/\s*\(.*$/, '').trim() || a.address,
+        cover: ads.coverUrl(a.cover_image),
+        hasCover: !!a.cover_image,
+      }));
+    }
     res.render('ads', {
       title: '광고',
+      view,
+      mapData,
+      kakaoKey: config.kakaoJsKey,
       nav: 'ads',
       payText,
       empTypes: EMP_TYPES,
@@ -110,6 +208,9 @@ router.get('/ads', requireLogin, async (req, res, next) => {
       dongOf: ads.dongOf,
       myCount: Number(mine.n),
       notice: NOTICES[req.query.notice] || null,
+      searchQ,
+      searchBar: search.bar('/ads', searchQ, '광고 제목, 내용, 업체명, 지역으로 검색', { cat, view: view === 'map' ? 'map' : null, ...fp.values }, 'ads', searchF),
+      fp,
     });
   } catch (err) {
     next(err);
@@ -132,16 +233,25 @@ async function currentDraft(req) {
   return d;
 }
 
+// 작성·수정 중 고른 대표 이미지 이름 (세션) → 없으면 광고에 저장된 것
+function pickedCover(req, ad) {
+  const p = req.session.coverPick;
+  return p && p.id === ad.id ? p.name || null : ad.cover_image || null;
+}
+// 대표 이미지 미리보기 주소: 임시 이미지면 /ads/tmp-img, 저장된 것이면 S3
+function coverSrc(req, name) {
+  return name && adImages.ownsTmp(req, name) ? adImages.tmpUrl(name) : ads.coverUrl(name);
+}
+
 // error: 화면 위 문구. errorField 를 주면 그 입력칸 바로 아래에 보임
 // edit 를 주면 그 광고를 고치는 화면 (2단계 화면 그대로, 사업자 정보는 바꿀 수 없음)
 async function renderForm(req, res, { draft = null, edit = null, bizForm = {}, form = {}, error = null, errorField = null }, status = 200) {
   if (edit) draft = edit;
   const docs = draft ? await db.query(`SELECT kind, COUNT(*) AS n FROM ad_files WHERE ad_id = ? GROUP BY kind`, [draft.id]) : [];
-  // 수정 중 대표 이미지: 제출 전까지는 세션에만 (undefined 면 그대로, '' 면 뺌)
-  let coverName = draft ? draft.cover_image : null;
-  if (edit && req.session.adEdit && req.session.adEdit.cover !== undefined) coverName = req.session.adEdit.cover || null;
-  // 2단계(광고 작성·수정)만: 카카오 우편번호 검색 창이 빈 iframe 안에 인라인 style 로 크기를 넣어서 이 화면에서만 허용
-  if (draft) {
+  // 대표 이미지: 제출 전까지는 세션에만 (고른 임시 이미지, '' 면 뺌). 저장할 때 S3 로 (services/ad-images)
+  const coverName = draft ? pickedCover(req, draft) : null;
+  // 광고 등록·수정 화면: 카카오 우편번호 검색 창이 빈 iframe 안에 인라인 style 로 크기를 넣어서 이 화면에서만 허용
+  {
     const csp = res.getHeader('Content-Security-Policy');
     if (csp) res.setHeader('Content-Security-Policy', String(csp).replace(/style-src ([^;]*)/, (m, v) => `style-src ${v} 'unsafe-inline'`));
   }
@@ -151,7 +261,7 @@ async function renderForm(req, res, { draft = null, edit = null, bizForm = {}, f
     step: draft ? 2 : 1,
     draft,
     edit,
-    cover: draft ? { url: ads.coverUrl(coverName), set: !!coverName, def: ads.DEFAULT_COVER } : null,
+    cover: draft ? { url: coverSrc(req, coverName), set: !!coverName, def: ads.DEFAULT_COVER } : null,
     docs: Object.fromEntries(docs.map((d) => [d.kind, Number(d.n)])),
     bizForm,
     form: { kind: 'job', store_name: draft ? draft.store_name || draft.business_name : '', ...form, body_html: form.body_html ? richtext.withImageUrls(form.body_html) : form.body_html },
@@ -248,7 +358,14 @@ router.post('/ads/new/biz', requireLogin, requireActive, (req, res, next) => {
         return res.status(403).render('error', { title: '요청 만료', message: '페이지를 새로고침한 뒤 다시 시도해주세요.' });
       }
       const b = req.body || {};
-      const f = { business_name: str(b.business_name, 60), b_no: bizNoOf(b.b_no), category: ads.CATEGORY.has(b.category) ? b.category : '' };
+      const f = {
+        business_name: str(b.business_name, 60),
+        owner_name: str(b.owner_name, 30), // 대표자 (사업자등록증의 대표자명)
+        // 사업장 주소: 카카오 주소 검색으로 고른 주소 + 상세 주소
+        biz_address: [str(b.biz_address, 150), str(b.biz_address_detail, 60)].filter(Boolean).join(' ').slice(0, 200),
+        b_no: bizNoOf(b.b_no),
+        category: ads.CATEGORY.has(b.category) ? b.category : '',
+      };
       const fail = (error, errorField = null, status = 400) => renderForm(req, res, { bizForm: f, error, errorField }, status);
       if (!nts.isConfigured()) return fail(NO_KEY, null, 503);
       if (upErr) {
@@ -256,6 +373,8 @@ router.post('/ads/new/biz', requireLogin, requireActive, (req, res, next) => {
         return fail(UPLOAD_ERR[upErr.code] || '파일을 올리지 못했어요. 다시 시도해주세요.', field);
       }
       if (!f.business_name) return fail('상호를 적어주세요.', 'business_name');
+      if (!f.owner_name) return fail('대표자 이름을 적어주세요.', 'owner_name');
+      if (f.biz_address.length < 2) return fail('사업장 주소를 검색해서 넣어주세요.', 'biz_address');
       if (!/^\d{10}$/.test(f.b_no)) return fail('사업자등록번호 10자리를 적어주세요.', 'b_no');
       const cat = ads.CATEGORY.get(f.category);
       if (!cat) return fail('업종을 골라주세요.', 'category');
@@ -281,10 +400,10 @@ router.post('/ads/new/biz', requireLogin, requireActive, (req, res, next) => {
         .concat(files.etc.map((x) => ({ kind: 'etc', buf: x.buffer })));
       const id = await db.tx(async (conn) => {
         const [ins] = await conn.query(
-          `INSERT INTO ads (user_id, kind, category, business_name, b_no, title, body, address, phone, status,
+          `INSERT INTO ads (user_id, kind, category, business_name, owner_name, biz_address, b_no, title, body, address, phone, status,
                             nts_status, nts_status_cd, nts_tax_type, nts_checked_at)
-           VALUES (?, 'job', ?, ?, ?, '', '', '', '', 'draft', ?, ?, ?, UTC_TIMESTAMP())`,
-          [req.user.id, f.category, f.business_name, f.b_no, s.name || null, s.code || null, s.taxType ? s.taxType.slice(0, 100) : null]
+           VALUES (?, 'job', ?, ?, ?, ?, ?, '', '', '', '', 'draft', ?, ?, ?, UTC_TIMESTAMP())`,
+          [req.user.id, f.category, f.business_name, f.owner_name, f.biz_address, f.b_no, s.name || null, s.code || null, s.taxType ? s.taxType.slice(0, 100) : null]
         );
         await ads.attachFiles(conn, ins.insertId, docs);
         return ins.insertId;
@@ -298,6 +417,16 @@ router.post('/ads/new/biz', requireLogin, requireActive, (req, res, next) => {
   });
 });
 
+// 임시 이미지 미리보기: 올린 사람(세션)만 볼 수 있음
+router.get('/ads/tmp-img/:name', requireLogin, (req, res) => {
+  const name = req.params.name;
+  if (!adImages.ownsTmp(req, name)) return res.status(404).end();
+  res.set('Cache-Control', 'private, no-store');
+  res.sendFile(adImages.tmpPath(name), (err) => {
+    if (err && !res.headersSent) res.status(404).end();
+  });
+});
+
 // 2단계 에디터 이미지 올리기 (JSON, X-CSRF-Token 헤더)
 router.post('/ads/images', requireLogin, requireActive, (req, res, next) => {
   uploadImage(req, res, async (upErr) => {
@@ -308,7 +437,7 @@ router.post('/ads/images', requireLogin, requireActive, (req, res, next) => {
       if ((req.session.adImages || 0) >= config.ads.bodyImageMax) {
         return res.status(400).json({ ok: false, message: `사진은 ${config.ads.bodyImageMax}장까지 넣을 수 있어요.` });
       }
-      const saved = await ads.saveImage(req.file.buffer);
+      const saved = await adImages.stage(req, req.file.buffer); // 임시 저장. S3 에는 광고를 저장할 때
       if (!saved) return res.status(400).json({ ok: false, message: '사진은 JPG, PNG, WEBP 만 넣을 수 있어요.' });
       req.session.adImages = (req.session.adImages || 0) + 1;
       res.json({ ok: true, url: saved.url });
@@ -318,7 +447,7 @@ router.post('/ads/images', requireLogin, requireActive, (req, res, next) => {
   });
 });
 
-// 2단계 대표 이미지: 고르면 바로 올려서 작성 중 광고에 저장 (JSON, X-CSRF-Token 헤더)
+// 2단계 대표 이미지: 고르면 임시로 올려 미리보기만. 광고를 저장할 때 S3 로 (JSON, X-CSRF-Token 헤더)
 router.post('/ads/cover', requireLogin, requireActive, (req, res, next) => {
   uploadImage(req, res, async (upErr) => {
     try {
@@ -326,11 +455,10 @@ router.post('/ads/cover', requireLogin, requireActive, (req, res, next) => {
       if (!target) return res.status(400).json({ ok: false, message: '광고 작성 화면을 다시 열어주세요.' });
       if (upErr) return res.status(400).json({ ok: false, message: upErr.code === 'LIMIT_FILE_SIZE' ? `사진은 ${MAX_MB}MB 이하로 올려주세요.` : '사진을 올리지 못했어요.' });
       if (!req.file) return res.status(400).json({ ok: false, message: '사진을 골라주세요.' });
-      const saved = await ads.saveImage(req.file.buffer);
+      const saved = await adImages.stage(req, req.file.buffer);
       if (!saved) return res.status(400).json({ ok: false, message: '사진은 JPG, PNG, WEBP 만 넣을 수 있어요.' });
-      if (target.mode === 'edit') req.session.adEdit.cover = saved.name; // 수정은 제출할 때 반영
-      else await db.query(`UPDATE ads SET cover_image = ? WHERE id = ? AND user_id = ? AND status = 'draft'`, [saved.name, target.ad.id, req.user.id]);
-      res.json({ ok: true, url: ads.coverUrl(saved.name) });
+      req.session.coverPick = { id: target.ad.id, name: saved.name };
+      res.json({ ok: true, url: saved.url });
     } catch (e) {
       next(e);
     }
@@ -342,8 +470,7 @@ router.post('/ads/cover/remove', requireLogin, requireActive, async (req, res, n
   try {
     const target = await uploadTarget(req);
     if (!target) return res.status(400).json({ ok: false, message: '광고 작성 화면을 다시 열어주세요.' });
-    if (target.mode === 'edit') req.session.adEdit.cover = '';
-    else await db.query(`UPDATE ads SET cover_image = NULL WHERE id = ? AND user_id = ? AND status = 'draft'`, [target.ad.id, req.user.id]);
+    req.session.coverPick = { id: target.ad.id, name: '' }; // 저장할 때 반영 (예전 대표 이미지는 그때 S3 에서 지움)
     res.json({ ok: true, url: ads.DEFAULT_COVER });
   } catch (e) {
     next(e);
@@ -421,14 +548,17 @@ router.post('/ads/new', requireLogin, requireActive, async (req, res, next) => {
     if (err) return renderForm(req, res, { draft, form, error: err.msg, errorField: err.field }, 400);
     const limit = await limitError(req.user.id, draft.b_no);
     if (limit) return renderForm(req, res, { draft, form, error: limit.msg }, 400);
+    // 저장 확정: 쓰인 임시 이미지만 S3 로, 나머지는 지움
+    const saved = await adImages.commit(req, { adId: draft.id, html: form.body_html, cover: pickedCover(req, draft), old: { html: draft.body_html, cover: draft.cover_image } });
+    form.body_html = saved.html;
     const job = form.kind === 'job';
     await db.query(
-      `UPDATE ads SET kind = ?, store_name = ?, store_hours = ?, hours_open = ?, hours_close = ?, closed_days = ?, title = ?, body = ?, body_html = ?, contact_name = ?, phone = ?,
+      `UPDATE ads SET kind = ?, store_name = ?, store_hours = ?, hours_open = ?, hours_close = ?, closed_days = ?, title = ?, body = ?, body_html = ?, cover_image = ?, contact_name = ?, phone = ?,
               kakao_id = ?, line_id = ?, wechat_id = ?, telegram_id = ?, address = ?, dong = ?,
               employment_type = ?, job_role = ?, pay_type = ?, pay_amount = ?, work_hours = ?,
               status = 'pending', created_at = UTC_TIMESTAMP()
        WHERE id = ? AND user_id = ? AND status = 'draft'`,
-      [form.kind, form.store_name, form.store_hours || null, form.hours_open || null, form.hours_close || null, form.closed_days || null, form.title, form.body, form.body_html, form.contact_name, form.phone,
+      [form.kind, form.store_name, form.store_hours || null, form.hours_open || null, form.hours_close || null, form.closed_days || null, form.title, form.body, form.body_html, saved.cover, form.contact_name, form.phone,
         form.kakao_id || null, form.line_id || null, form.wechat_id || null, form.telegram_id || null, form.address, form.dong,
         job ? form.employment_type : null, job ? form.job_role || null : null, job ? form.pay_type : null,
         job ? form.pay_amount : null, job ? form.work_hours || null : null,
@@ -436,7 +566,30 @@ router.post('/ads/new', requireLogin, requireActive, async (req, res, next) => {
     );
     delete req.session.adDraft;
     delete req.session.adImages;
+    delete req.session.coverPick;
     res.redirect('/ads/mine?notice=applied');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── 신고 (광고를 보는 회원) ─────────────────────────────
+// 게시 중인 남의 광고만. 한 사람이 한 광고에 한 번, '기타'는 내용 5자 이상. 운영자는 /admin/ads 에서 확인
+router.post('/ads/:id/report', requireLogin, async (req, res, next) => {
+  try {
+    const id = toId(req.params.id);
+    const ad = id && (await db.one(`SELECT id, user_id FROM ads WHERE id = ? AND status = 'approved'`, [id]));
+    if (!ad) return res.redirect('/ads');
+    if (ad.user_id === req.user.id) return res.redirect(`/ads/${id}`);
+    const reasons = config.adReportReasons;
+    const reason = Object.keys(reasons).includes(req.body.reason) ? req.body.reason : 'etc';
+    const detail = String(req.body.detail || '').replace(/s+/g, ' ').trim().slice(0, 500);
+    if (reason === 'etc' && detail.length < 5) return res.redirect(`/ads/${id}?notice=report_detail`);
+    const [r] = await db.pool.query(
+      `INSERT IGNORE INTO ad_reports (ad_id, reporter_id, reason, detail) VALUES (?, ?, ?, ?)`,
+      [id, req.user.id, reason, detail || null]
+    );
+    res.redirect(`/ads/${id}?notice=${r.affectedRows ? 'reported' : 'report_dup'}`);
   } catch (err) {
     next(err);
   }
@@ -451,6 +604,7 @@ router.get('/ads/:id/edit', requireLogin, requireActive, async (req, res, next) 
     if (!ad) return res.status(404).render('error', { title: '광고 없음', message: '고칠 수 있는 광고가 아니에요.' });
     // 화면을 새로 열 때마다 수정 상태를 처음부터 (대표 이미지 바꾼 것도 취소)
     req.session.adEdit = { id };
+    delete req.session.coverPick;
     req.session.adImages = richtext.imageCount(ad.body_html || '');
     const form = {
       kind: ad.kind,
@@ -493,7 +647,10 @@ router.post('/ads/:id/edit', requireLogin, requireActive, async (req, res, next)
       const limit = await limitError(req.user.id, ad.b_no);
       if (limit) return renderForm(req, res, { edit: ad, form, error: limit.msg }, 400);
     }
-    const cover = req.session.adEdit.cover === undefined ? ad.cover_image : req.session.adEdit.cover || null;
+    // 저장 확정: 새로 넣은 이미지는 S3 로, 빠지거나 바뀐 예전 이미지는 S3 에서 지움
+    const saved = await adImages.commit(req, { adId: id, html: form.body_html, cover: pickedCover(req, ad), old: { html: ad.body_html, cover: ad.cover_image } });
+    form.body_html = saved.html;
+    const cover = saved.cover;
     const job = form.kind === 'job';
     await db.query(
       `UPDATE ads SET kind = ?, store_name = ?, store_hours = ?, hours_open = ?, hours_close = ?, closed_days = ?, title = ?, body = ?, body_html = ?, cover_image = ?, contact_name = ?, phone = ?,
@@ -509,6 +666,7 @@ router.post('/ads/:id/edit', requireLogin, requireActive, async (req, res, next)
     );
     delete req.session.adEdit;
     delete req.session.adImages;
+    delete req.session.coverPick;
     res.redirect('/ads/mine?notice=edited');
   } catch (err) {
     next(err);
@@ -568,7 +726,10 @@ router.get('/ads/:id', requireLogin, async (req, res, next) => {
     ad.has_license = Boolean(await db.one(`SELECT 1 FROM ad_files WHERE ad_id = ? AND kind = 'license' LIMIT 1`, [id]));
     // 저장할 때 정리했지만 보여줄 때도 한 번 더
     const bodyHtml = richtext.view(ad.body_html || ad.body);
-    res.render('ad', { title: ad.store_name || ad.business_name, nav: 'ads', ad, cat, isOwner, payText: payText(ad), empTypes: EMP_TYPES, bodyHtml, coverUrl: ads.coverUrl(ad.cover_image), coverSet: !!ad.cover_image, dongOf: ads.dongOf, kakaoKey: config.kakaoJsKey });
+    res.render('ad', { title: ad.store_name || ad.business_name, nav: 'ads', ad, cat, isOwner, payText: payText(ad), empTypes: EMP_TYPES, bodyHtml, coverUrl: ads.coverUrl(ad.cover_image), coverSet: !!ad.cover_image, dongOf: ads.dongOf, kakaoKey: config.kakaoJsKey,
+      reasonOptions: Object.entries(config.adReportReasons),
+      canReport: ad.status === 'approved' && !isOwner,
+      notice: { reported: '신고가 접수됐어요. 운영자가 확인할게요.', report_dup: '이미 신고한 광고예요. 운영자가 확인 중이에요.', report_detail: '기타 신고는 무엇이 문제인지 5자 이상 써주세요.' }[req.query.notice] || null });
   } catch (err) {
     next(err);
   }

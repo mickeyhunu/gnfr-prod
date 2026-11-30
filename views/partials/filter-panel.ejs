@@ -1,0 +1,29 @@
+<%# 필터 판 (칩 바 아래로 열림). 필요: fp (services/filters.js panel)
+    바꾸면 바로 적용 (public/js/app.js), 스크립트가 없으면 '적용' 버튼 %>
+<form class="live-filter" id="list-filter" method="get" action="<%= fp.action %>" hidden data-live-filter>
+  <% fp.keep.forEach(function ([k, v]) { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% }) %>
+  <input type="hidden" name="q" value="<%= fp.q %>" data-filter-q>
+  <input type="hidden" name="f" value="<%= fp.f %>" data-filter-f>
+  <% fp.toggles.forEach(function (t) { %>
+    <label class="filter-switch">
+      <input type="checkbox" name="<%= t.name %>" value="1" <%= t.on ? 'checked' : '' %>>
+      <span class="filter-switch-ui" aria-hidden="true"></span>
+      <span><% if (t.dot) { %><span class="open-dot on" aria-hidden="true"></span><% } %><%= t.label %></span>
+    </label>
+  <% }) %>
+  <% fp.groups.forEach(function (g) { %>
+    <fieldset class="filter-group">
+      <legend><%= g.legend %></legend>
+      <div class="filter-options">
+        <% g.options.forEach(function ([val, label, n]) { %>
+          <label class="chip-radio"><input type="radio" name="<%= g.name %>" value="<%= val %>" <%= g.value === val ? 'checked' : '' %> <%= g.def === val ? 'data-default' : '' %>><span><%= label %><% if (n !== undefined) { %> <small><%= n %></small><% } %></span></label>
+        <% }) %>
+      </div>
+    </fieldset>
+  <% }) %>
+  <div class="filter-foot">
+    <a href="<%= fp.resetHref %>" class="link-sm" data-filter-reset>초기화</a>
+    <noscript><button type="submit" class="btn-pill">적용</button></noscript>
+    <button type="button" class="btn-ghost-sm" data-filter-close>닫기</button>
+  </div>
+</form>
