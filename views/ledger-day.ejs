@@ -1,0 +1,133 @@
+<%- include('partials/head', { title }) %>
+<%# 가계부 하루 (routes/ledger.js): 수입기록부(수입·지출 항목 금액) / 메모(그날 메모장)
+    여성 회원(withRooms)은 메모 탭에 진행한 방(방번호·구좌·메모) 기록도 같이: 나중에 나올 기능과 이어 쓸 기록
+    수입기록부·메모는 public/js/ledger.js 가 '저장하기' 로 저장 (두 탭에 적다 만 것도 같이). 진행한 방은 폼으로 바로 저장 %>
+<main class="lg-wrap" data-ledger-day="<%= day %>" data-memo-max="<%= memoMax %>" data-label-max="<%= labelMax %>" data-labels-max="<%= labelsMax %>" data-items-max="<%= itemsMax %>">
+  <nav class="lgt-tabs" role="tablist" aria-label="이날 기록 보기">
+    <button type="button" role="tab" id="tab-money" aria-controls="panel-money" aria-selected="<%= tab === 'money' %>" class="lgt-tab<%= tab === 'money' ? ' on' : '' %>" data-day-tab="money">수입기록부</button>
+    <button type="button" role="tab" id="tab-memo" aria-controls="panel-memo" aria-selected="<%= tab === 'memo' %>" class="lgt-tab<%= tab === 'memo' ? ' on' : '' %>" data-day-tab="memo">메모<% if (memo || (withRooms && rooms.length)) { %><i class="lgt-dot" aria-hidden="true"></i><% } %></button>
+  </nav>
+
+  <div class="lg-card">
+    <div class="lg-day-head">
+      <a class="lgc-nav-btn" aria-label="<%= backLabel %>" href="<%= backHref %>"><%- icon.left %></a>
+      <span class="lg-day-title"><%= dayTitle %></span>
+      <span class="lgc-nav-btn" aria-hidden="true"></span>
+    </div>
+
+    <%- include('partials/ledger-summary', { t: total, aria: dayTitle + ' 요약', extraClass: 'lg-day-sum' }) %>
+
+    <%# ── 수입기록부 ── %>
+    <section id="panel-money" role="tabpanel" aria-labelledby="tab-money" <%= tab === 'money' ? '' : 'hidden' %> data-day-panel="money">
+      <div class="lg-cols">
+        <% [['in', '수입', 'income'], ['out', '지출', 'expense']].forEach(function ([kind, name, cls]) { %>
+          <div class="lg-col" data-col="<%= kind %>">
+            <div class="lg-day-sec <%= cls %>"><%= name %></div>
+            <div class="lg-items" data-items>
+              <% items[kind].forEach(function (it) { %>
+                <div class="lg-item<%= it.extra ? ' extra' : '' %>" data-item data-label="<%= it.label %>">
+                  <div class="lg-item-top">
+                    <span class="lg-item-lbl"><%= it.label %></span>
+                    <% if (it.extra) { %><button type="button" class="lg-item-del" data-item-del aria-label="<%= it.label %> 항목 빼기" title="이날 항목에서 빼요"><%- icon.x %></button><% } %>
+                  </div>
+                  <div class="lg-item-amtrow">
+                    <input class="lg-item-amt" inputmode="numeric" autocomplete="off" placeholder="0" value="<%= it.amount ? it.amount.toLocaleString('ko-KR') : '' %>" aria-label="<%= name %> <%= it.label %> 금액" data-amt>
+                    <span class="lg-item-won">원</span>
+                  </div>
+                </div>
+              <% }) %>
+              <div class="lg-add-row">
+                <button type="button" class="lg-add" data-item-add title="이날만 쓰는 항목을 추가해요 (다른 날엔 안 보여요)"><%- icon.plus %> 항목 추가</button>
+                <button type="button" class="lg-add-cfg" data-cfg-open aria-expanded="false" aria-label="<%= name %> 항목 설정" title="<%= name %> 기본 항목을 바꿔 저장해요"><%- icon.settings %></button>
+              </div>
+            </div>
+            <%# 기본 항목 설정: 모든 날에 보이는 항목. 고친 뒤 저장하면 화면을 새로 불러옴 %>
+            <div class="lg-cfg" data-cfg hidden>
+              <p class="lg-cfg-title"><%= name %> 기본 항목</p>
+              <p class="lg-cfg-hint">모든 날에 보이는 항목이에요. 빼도 이미 적은 금액은 그날에 남아요.</p>
+              <ul class="lg-cfg-list" data-cfg-list>
+                <% labels[kind].forEach(function (l) { %>
+                  <li class="lg-cfg-row"><input class="lg-cfg-inp" value="<%= l %>" maxlength="<%= labelMax %>" aria-label="항목 이름"><button type="button" class="lg-item-del" data-cfg-del aria-label="이 항목 빼기"><%- icon.x %></button></li>
+                <% }) %>
+              </ul>
+              <button type="button" class="lg-add" data-cfg-add><%- icon.plus %> 기본 항목 추가</button>
+              <div class="lg-cfg-foot">
+                <button type="button" class="btn-sm" data-cfg-cancel>취소</button>
+                <button type="button" class="btn-sm lg-cfg-save" data-cfg-save>저장</button>
+              </div>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+      <p class="lg-save-msg" role="status" aria-live="polite" data-save-msg></p>
+      <button type="button" class="btn-lg btn-primary lg-day-save" data-day-save>저장하기</button>
+    </section>
+
+    <%# ── 메모 ── %>
+    <section id="panel-memo" role="tabpanel" aria-labelledby="tab-memo" <%= tab === 'memo' ? '' : 'hidden' %> data-day-panel="memo">
+      <div class="lg-memo-box">
+        <textarea class="lg-memo" maxlength="<%= memoMax %>" rows="8" placeholder="이날 메모를 적어요" aria-label="<%= dayTitle %> 메모" data-memo><%= memo %></textarea>
+        <span class="lg-memo-count" aria-hidden="true"><b data-memo-count><%= memo.length %></b> / <%= memoMax %></span>
+      </div>
+      <p class="lg-save-msg" role="status" aria-live="polite" data-save-msg></p>
+      <button type="button" class="btn-lg btn-primary lg-day-save" data-day-save>저장하기</button>
+      <% if (withRooms) { %>
+      <div class="lg-memo-rooms">
+      <p class="lg-memo-sub">진행한 방 <small><%= rooms.length %></small></p>
+      <form class="lg-room-form" method="post" action="/ledger/day/<%= day %>/rooms">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <% if (back) { %><input type="hidden" name="from" value="<%= back.from %>"><input type="hidden" name="m" value="<%= back.m %>"><% } %>
+        <div class="lg-room-fields">
+          <label class="lg-field"><span>방번호</span><input name="room_no" maxlength="20" autocomplete="off" placeholder="예: 215" required <%= roomAdded ? 'autofocus' : '' %>></label>
+          <label class="lg-field"><span>구좌</span><input name="account" maxlength="30" autocomplete="off" placeholder="선택"></label>
+        </div>
+        <label class="lg-field"><span>메모</span><input name="memo" maxlength="200" autocomplete="off" placeholder="선택"></label>
+        <% if (roomError) { %><p class="error" role="alert"><%= roomError %></p><% } %>
+        <button type="submit" class="btn-primary lg-room-add"><%- icon.plus %> 방 추가</button>
+      </form>
+
+      <% if (!rooms.length) { %>
+        <p class="lg-empty">이날 진행한 방이 없어요.</p>
+      <% } else { %>
+        <ol class="lg-room-list">
+          <% rooms.forEach(function (r, i) { %>
+            <li class="lg-room">
+              <span class="lg-room-no"><%= i + 1 %></span>
+              <span class="lg-room-main">
+                <b><%= r.room_no %></b><% if (r.account) { %> <span class="lg-room-acc"><%= r.account %></span><% } %>
+                <% if (r.memo) { %><span class="lg-room-memo"><%= r.memo %></span><% } %>
+              </span>
+              <form method="post" action="/ledger/rooms/<%= r.id %>/delete" data-confirm="<%= r.room_no %> 방 기록을 지울까요?">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <input type="hidden" name="day" value="<%= day %>">
+                <% if (back) { %><input type="hidden" name="from" value="<%= back.from %>"><input type="hidden" name="m" value="<%= back.m %>"><% } %>
+                <button type="submit" class="lg-item-del" aria-label="<%= r.room_no %> 방 기록 지우기"><%- icon.x %></button>
+              </form>
+            </li>
+          <% }) %>
+        </ol>
+      <% } %>
+      </div>
+      <% } %>
+    </section>
+  </div>
+
+  <%# 항목 추가 때 복사해서 쓰는 틀 %>
+  <template data-item-tpl>
+    <div class="lg-item extra new" data-item>
+      <div class="lg-item-top">
+        <input class="lg-item-lbl-inp" maxlength="<%= labelMax %>" placeholder="항목 이름" aria-label="새 항목 이름" data-lbl>
+        <button type="button" class="lg-item-del" data-item-del aria-label="이 항목 빼기"><%- icon.x %></button>
+      </div>
+      <div class="lg-item-amtrow">
+        <input class="lg-item-amt" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="새 항목 금액" data-amt>
+        <span class="lg-item-won">원</span>
+      </div>
+    </div>
+  </template>
+  <template data-cfg-tpl>
+    <li class="lg-cfg-row"><input class="lg-cfg-inp" maxlength="<%= labelMax %>" placeholder="항목 이름" aria-label="항목 이름"><button type="button" class="lg-item-del" data-cfg-del aria-label="이 항목 빼기"><%- icon.x %></button></li>
+  </template>
+</main>
+<script src="/js/ledger.js" defer></script>
+<%- include('partials/foot') %>

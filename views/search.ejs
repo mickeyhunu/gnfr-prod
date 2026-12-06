@@ -27,7 +27,7 @@
         </div>
         <ul class="store-list">
           <% stores.items.forEach(function (s) { %>
-            <li><%- include('partials/store-card', { s, colorOf, NONE }) %></li>
+            <li><%- include('partials/store-card', { s, colorOf, NONE, fav: favs.has(s.id) }) %></li>
           <% }) %>
         </ul>
       </section>

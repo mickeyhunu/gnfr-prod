@@ -1,4 +1,6 @@
-<%# 실시간강남 가게 카드 하나. 필요: s(가게), colorOf(업종 → 색 번호), NONE('정보 없음') %>
+<%# 실시간강남 가게 카드 하나. 필요: s(가게), colorOf(업종 → 색 번호), NONE('정보 없음'), fav(즐겨찾기 여부)
+    별 버튼은 링크 안에 넣을 수 없어서 카드 옆에 겹쳐 둠 (public/js/app.js 가 눌림 처리) %>
+<div class="store-card-wrap" data-fav-item<%= fav ? ' data-fav-on' : '' %>>
 <a class="store-card cat-c<%= colorOf(s.category) %>" href="/live/<%= s.id %>">
   <span class="store-thumb" aria-hidden="true">
     <span class="store-emoji"><%= s.emoji || '🏙️' %></span>
@@ -7,9 +9,11 @@
   <span class="store-main">
     <span class="store-title"><span class="open-dot<%= s.isOpen ? ' on' : '' %>" role="img" aria-label="<%= s.isOpen ? '영업 중' : s.isOpen === false ? '영업 시간 아님' : '영업시간 정보 없음' %>" title="<%= s.isOpen ? '영업 중' : s.isOpen === false ? '영업 시간 아님' : '영업시간 정보 없음' %>"></span><span class="store-region">[<%= s.dong || s.region %>]</span> <%= s.name %></span>
     <span class="store-cat"><%= s.category %></span>
-    <span class="store-line"><%= s.newAddress || s.address || NONE %></span>
+    <span class="store-line"><% if (s.stats) { %><% s.stats.forEach(function (m, i) { %><%= i ? ' · ' : '' %><%= m[0] %> <strong><%= m[1] %></strong><% }) %><% } else { %><%= s.line || NONE %><% } %></span>
     <span class="store-tags">
       <span class="store-tag">🕒 <%= s.hours || NONE %></span>
     </span>
   </span>
 </a>
+<button type="button" class="fav-btn<%= fav ? ' on' : '' %>" data-fav="<%= s.id %>" aria-pressed="<%= fav ? 'true' : 'false' %>" aria-label="<%= s.name %> 즐겨찾기" title="<%= fav ? '즐겨찾기 해제' : '즐겨찾기' %>"><%- include('icon-bookmark') %></button>
+</div>

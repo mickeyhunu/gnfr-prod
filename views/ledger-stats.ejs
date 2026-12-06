@@ -1,0 +1,37 @@
+<%- include('partials/head', { title }) %>
+<%# 가계부 일일·주별·월별 합계 (routes/ledger.js /ledger/stats) %>
+<main class="lg-wrap">
+  <%- include('partials/ledger-tabs', { on: p }) %>
+
+  <div class="lgc-monthnav">
+    <a class="lgc-nav-btn" href="<%= prevHref %>" aria-label="<%= p === 'month' ? '이전 해' : '이전 달' %>"><%- icon.left %></a>
+    <span class="lgc-month"><%= label %></span>
+    <a class="lgc-nav-btn" href="<%= nextHref %>" aria-label="<%= p === 'month' ? '다음 해' : '다음 달' %>"><%- icon.right %></a>
+  </div>
+
+  <%- include('partials/ledger-summary', { t: sum, aria: label + ' 요약' }) %>
+
+  <% const dash = (n, f) => (n ? f(n) : '-'); %>
+  <% if (!rows.length) { %>
+    <p class="lg-empty"><%= label %>에 적은 기록이 없어요.</p>
+  <% } else { %>
+    <div class="lgs-table" role="table" aria-label="<%= label %> <%= tabs.find((t) => t[0] === p)[1] %> 합계">
+      <div class="lgs-row lgs-head" role="row">
+        <span role="columnheader"><%= p === 'day' ? '날짜' : p === 'week' ? '주' : '달' %></span>
+        <span role="columnheader">수입</span>
+        <span role="columnheader">지출</span>
+        <span role="columnheader">순수익</span>
+      </div>
+      <% rows.forEach(function (r) { const t = r.total; const empty = !t.in && !t.out; %>
+        <a class="lgs-row<%= r.now ? ' now' : '' %><%= empty ? ' is-empty' : '' %>" role="row" href="<%= r.href %>">
+          <span role="cell" class="lgs-label"><%= r.label %><% if (r.sub) { %><small><%= r.sub %></small><% } %></span>
+          <span role="cell" class="in"><%= dash(t.in, shortWon) %></span>
+          <span role="cell" class="out"><%= dash(t.out, shortWon) %></span>
+          <span role="cell" class="net<%= t.net < 0 ? ' minus' : '' %>"><%= t.in || t.out ? shortWon(t.net) : '-' %></span>
+        </a>
+      <% }) %>
+    </div>
+  <% } %>
+</main>
+<script src="/js/ledger.js" defer></script>
+<%- include('partials/foot') %>

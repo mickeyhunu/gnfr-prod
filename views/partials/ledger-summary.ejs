@@ -1,0 +1,10 @@
+<%# 가계부 합계 상자 (수입·지출·순수익 한 줄). 필요: t ({ in, out, net }), aria, won(), extraClass(선택)
+    data-sum-* 는 하루 화면에서 입력할 때 public/js/ledger.js 가 바로 고침 %>
+<% const dash = (n, f) => (n ? f(n) : '-'); %>
+<section class="lgc-summary<%= locals.extraClass ? ' ' + extraClass : '' %>" aria-label="<%= aria %>">
+  <div class="lgc-sum-row">
+    <div class="lgc-sum-item"><span>수입</span><b class="in" data-sum-in><%= dash(t.in, won) %></b></div>
+    <div class="lgc-sum-item"><span>지출</span><b class="out" data-sum-out><%= dash(t.out, won) %></b></div>
+    <div class="lgc-sum-item"><span>순수익</span><b class="net<%= t.net < 0 ? ' minus' : '' %>" data-sum-net><%= dash(t.net, won) %></b></div>
+  </div>
+</section>

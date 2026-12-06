@@ -111,6 +111,7 @@ app.use(kcpRoutes);
 app.use(require('./routes/auth'));
 app.use(require('./routes/ads'));
 app.use(require('./routes/support'));
+app.use(require('./routes/ledger'));
 app.use(require('./routes/pages'));
 app.use(require('./routes/posts'));
 app.use('/admin', require('./routes/admin'));

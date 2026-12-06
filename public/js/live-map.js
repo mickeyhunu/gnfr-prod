@@ -4,6 +4,10 @@
   if (!box) return;
   var status = document.querySelector('[data-map-status]');
   var card = document.querySelector('[data-map-card]');
+  var cardLink = card.querySelector('[data-map-link]');
+  var cardFav = card.querySelector('[data-fav]');
+  var pins = {}; // 가게 번호 → 핀 (즐겨찾기 표시 바꿀 때)
+  var BOOKMARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h11A1.5 1.5 0 0 1 19 4.5V21l-7-4.6L5 21V4.5A1.5 1.5 0 0 1 6.5 3z"/></svg>';
   var stores = [];
   try { stores = JSON.parse(box.getAttribute('data-stores') || '[]'); } catch (e) { stores = []; }
 
@@ -38,6 +42,7 @@
     var activePin = null;
     var activeOverlay = null;
     var Z_BASE = 1;
+    var Z_FAV = 10;
     var Z_ACTIVE = 50;
     var Z_HOVER = 100;
 
@@ -58,10 +63,28 @@
         od.title = ol;
       }
       set('place2', s.dong || s.region); // 모두 강남권이라 동으로 구분
-      card.className = card.className.replace(/s*cat-cS+/g, '') + ' cat-c' + s.color;
+      cardLink.className = cardLink.className.replace(/\s*cat-c\S+/g, '') + ' cat-c' + s.color;
       set('address', s.address);
+      // 하이퍼블릭 '맞출방 4방 · 맞출인원 8명', 쩜오 등 '엔트리 12명' 에서 값만 굵게
+      var ad = card.querySelector('[data-f="address"]');
+      if (ad && s.stats) {
+        ad.textContent = '';
+        s.stats.forEach(function (m, i) {
+          ad.appendChild(document.createTextNode((i ? ' · ' : '') + m[0] + ' '));
+          var b = document.createElement('strong');
+          b.textContent = m[1];
+          ad.appendChild(b);
+        });
+      }
       set('hours', '🕒 ' + (s.hours || '정보 없음'));
-      card.href = '/live/' + s.id;
+      cardLink.href = '/live/' + s.id;
+      // 책갈피 버튼 (누름 처리는 public/js/app.js)
+      cardFav.setAttribute('data-fav', s.id);
+      cardFav.classList.toggle('on', !!s.fav);
+      cardFav.setAttribute('aria-pressed', s.fav ? 'true' : 'false');
+      cardFav.setAttribute('aria-label', s.name + ' 즐겨찾기');
+      cardFav.title = s.fav ? '즐겨찾기 해제' : '즐겨찾기';
+      card.toggleAttribute('data-fav-on', !!s.fav);
       card.hidden = false;
     };
 
@@ -86,13 +109,22 @@
       var light = document.createElement('span');
       light.className = 'open-dot pin-dot' + (s.open ? ' on' : '');
       emo.appendChild(light);
+      // 즐겨찾기한 가게: 동그라미 왼쪽 위에 책갈피
+      var mark = document.createElement('span');
+      mark.className = 'pin-fav';
+      mark.innerHTML = BOOKMARK;
+      emo.appendChild(mark);
+      pin.classList.toggle('is-fav', !!s.fav);
+      pins[s.id] = pin;
       pin.appendChild(emo);
       pin.appendChild(label);
-      var overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: pin, yAnchor: 1, clickable: true, zIndex: Z_BASE });
+      var baseZ = function () { return s.fav ? Z_FAV : Z_BASE; };
+      var overlay = new kakao.maps.CustomOverlay({ map: map, position: pos, content: pin, yAnchor: 1, clickable: true, zIndex: baseZ() });
+      pin.overlay = overlay;
       // 핀을 감싼 카카오 상자의 빈 곳은 마우스를 통과시킴 → 동그라미·이름표 위에서만 반응 (style.css .map-pin)
       if (pin.parentNode) pin.parentNode.style.pointerEvents = 'none';
       // 겹친 핀: 마우스를 올리거나(키보드로 고르면) 맨 앞으로, 떼면 제자리 (누른 핀은 그 다음 앞)
-      var restore = function () { overlay.setZIndex(activePin === pin ? Z_ACTIVE : Z_BASE); };
+      var restore = function () { overlay.setZIndex(activePin === pin ? Z_ACTIVE : baseZ()); };
       var raise = function () { overlay.setZIndex(Z_HOVER); };
       pin.addEventListener('mouseenter', raise);
       pin.addEventListener('focus', raise);
@@ -102,7 +134,7 @@
         e.stopPropagation();
         if (activePin) {
           activePin.classList.remove('on');
-          if (activeOverlay && activeOverlay !== overlay) activeOverlay.setZIndex(Z_BASE);
+          if (activeOverlay && activeOverlay !== overlay) activeOverlay.setZIndex(activePin && activePin.classList.contains('is-fav') ? Z_FAV : Z_BASE);
         }
         pin.classList.add('on');
         activePin = pin;
@@ -157,6 +189,17 @@
       next();
     };
 
+    // 카드에서 책갈피를 누르면 (app.js 가 알려 줌) 핀 표시도 바꿈
+    window.page.on(document, 'store-fav', function (e) {
+      var id = Number(e.detail.id);
+      stores.forEach(function (s) { if (s.id === id) s.fav = e.detail.fav; });
+      if (pins[id]) {
+        pins[id].classList.toggle('is-fav', e.detail.fav);
+        // 즐겨찾기한 핀은 겹칠 때 앞쪽으로
+        if (pins[id].overlay && pins[id] !== activePin) pins[id].overlay.setZIndex(e.detail.fav ? Z_FAV : Z_BASE);
+      }
+    });
+
     if (!stores.length) { say(''); return; }
     stores.forEach(locate);
 
@@ -164,7 +207,7 @@
     kakao.maps.event.addListener(map, 'click', function () {
       card.hidden = true;
       if (activePin) activePin.classList.remove('on');
-      if (activeOverlay) activeOverlay.setZIndex(Z_BASE);
+      if (activeOverlay) activeOverlay.setZIndex(activePin && activePin.classList.contains('is-fav') ? Z_FAV : Z_BASE);
       activePin = null;
       activeOverlay = null;
     });

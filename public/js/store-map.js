@@ -21,7 +21,7 @@
       var map = new kakao.maps.Map(box, { center: pos, level: 3 });
       map.setZoomable(false); // 화면을 넘기다 지도가 확대되지 않게
       new kakao.maps.Marker({ map: map, position: pos });
-      window.addEventListener('resize', function () { map.relayout(); map.setCenter(pos); });
+      window.page.on(window, 'resize', function () { map.relayout(); map.setCenter(pos); });
     };
     var geocoder = new kakao.maps.services.Geocoder();
     var byName = function () {

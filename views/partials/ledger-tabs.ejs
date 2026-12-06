@@ -1,0 +1,6 @@
+<%# 가계부 위쪽 탭: 캘린더 / 일일 / 주별 / 월별. 필요: on ('cal' | 'day' | 'week' | 'month') %>
+<nav class="lgt-tabs" aria-label="가계부 보기">
+  <% [['cal', '캘린더', '/ledger'], ['day', '일일', '/ledger/stats?p=day'], ['week', '주별', '/ledger/stats?p=week'], ['month', '월별', '/ledger/stats?p=month']].forEach(function ([k, label, href]) { %>
+    <a class="lgt-tab<%= on === k ? ' on' : '' %>" <%- on === k ? 'aria-current="page"' : '' %> href="<%= href %>"><%= label %></a>
+  <% }) %>
+</nav>

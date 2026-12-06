@@ -77,6 +77,6 @@
     input.addEventListener('click', open);
     closeBtn.addEventListener('click', close);
     layer.addEventListener('click', function (e) { if (e.target === layer) close(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !layer.hidden) close(); });
+    window.page.on(document, 'keydown', function (e) { if (e.key === 'Escape' && !layer.hidden) close(); });
   });
 })();

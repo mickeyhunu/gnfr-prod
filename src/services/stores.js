@@ -2,6 +2,8 @@
 //   storeName(이름) storeOldName(이전 이름, 쉼표) industryCode(업종) roomCount(방 수)
 //   storeAddress(지번) storeNewAddress(도로명) storeEmoji is24h openTime closeTime closedDays(휴무 요일)
 //   화면에서 값이 없는 칸은 '정보 없음'
+// 하이퍼블릭 가게는 주소 줄 대신 INFO_CHOICE(storeNo 로 이음)의 matchRoom(맞출방) matchPerson(맞출인원) wingRoom(날개방) 을 보여 줌
+// 쩜오·텐카페·텐프로·일프로 가게는 주소 줄 대신 ENTRY_TODAY 의 storeNo 별 줄 수(한 줄 = 한 사람)를 '엔트리 n명' 으로 보여 줌 (0명이면 주소)
 const mysql = require('mysql2/promise');
 const config = require('../config');
 const { dongOf } = require('./ads');
@@ -33,7 +35,12 @@ function getPool() {
 
 // 실시간강남은 강남 가게만
 const REGION = '강남';
-const WHERE = "TRIM(location) = ? AND TRIM(COALESCE(storeName, '')) <> ''";
+const WHERE = "TRIM(s.location) = ? AND TRIM(COALESCE(s.storeName, '')) <> ''";
+const FROM = `INFO_STORE s
+  LEFT JOIN (SELECT storeNo AS choiceNo, matchRoom, matchPerson, wingRoom FROM INFO_CHOICE) c ON c.choiceNo = s.storeNo
+  LEFT JOIN (SELECT storeNo AS entryNo, COUNT(*) AS entryCount FROM ENTRY_TODAY GROUP BY storeNo) e ON e.entryNo = s.storeNo`;
+const MATCH_CATEGORY = '하이퍼블릭';
+const ENTRY_CATEGORIES = new Set(['쩜오', '텐카페', '텐프로', '일프로']);
 const INFO_NONE = '정보 없음';
 
 const text = (v) => String(v == null ? '' : v).trim() || null;
@@ -99,6 +106,30 @@ function mapQueries(address, newAddress, dong) {
   return [make(address), make(newAddress)].filter(Boolean);
 }
 
+// 카드 한 줄: 하이퍼블릭이면 '맞출방 n방 · 맞출인원 n명 · 날개방 n개'(날개방은 0이 아닐 때만), 아니면 도로명/지번 주소
+const num = (v) => {
+  const n = Number(String(v == null ? '' : v).trim());
+  return Number.isFinite(n) ? n : 0;
+};
+//   statsOf: [['맞출방', '4방'], ['맞출인원', '8명']] / [['엔트리', '12명']] 처럼 [이름, 값] 묶음 (화면에서 값만 굵게)
+//   주소를 보여 줄 업종, 엔트리 0명, 하이퍼블릭인데 INFO_CHOICE 에 줄이 없으면 null
+function statsOf(row, category) {
+  if (ENTRY_CATEGORIES.has(category)) {
+    const n = num(row.entryCount);
+    return n > 0 ? [['엔트리', `${n}명`]] : null; // 0명(ENTRY_TODAY 에 줄 없음)이면 주소를 보여 줌
+  }
+  if (category !== MATCH_CATEGORY || row.choiceNo == null) return null;
+  const parts = [['맞출방', `${num(row.matchRoom)}방`], ['맞출인원', `${num(row.matchPerson)}명`]];
+  const wing = num(row.wingRoom);
+  if (wing !== 0) parts.push(['날개방', `${wing}개`]);
+  return parts;
+}
+function lineOf(stats, category, address, newAddress) {
+  if (stats) return stats.map(([k, v]) => `${k} ${v}`).join(' · ');
+  if (category === MATCH_CATEGORY) return null; // 하이퍼블릭인데 INFO_CHOICE 에 줄이 없으면 '정보 없음'
+  return newAddress || address;
+}
+
 function toStore(row) {
   const address = text(row.storeAddress); // 지번 (예: 역삼동 604-11)
   const newAddress = text(row.storeNewAddress); // 도로명 (예: 테헤란로 111)
@@ -107,15 +138,19 @@ function toStore(row) {
   const closed = text(row.closedDays); // SET 값은 '토,일' 처럼 옴
   const closedDays = closed ? closed.split(',').map((x) => x.trim()).filter(Boolean) : [];
   const rooms = row.roomCount == null ? null : Number(row.roomCount);
+  const category = text(row.industryCode) || INFO_NONE;
+  const stats = statsOf(row, category);
   return {
     id: Number(row.storeNo),
     name: text(row.storeName),
     oldNames: (text(row.storeOldName) || '').split(',').map((x) => x.trim()).filter(Boolean),
-    category: text(row.industryCode) || INFO_NONE,
+    category,
     region,
     dong,
     address,
     newAddress,
+    stats, // 주소 대신 보일 [이름, 값] 묶음 (하이퍼블릭 맞출방·맞출인원·날개방, 쩜오·텐카페·텐프로·일프로 엔트리) 또는 null
+    line: lineOf(stats, category, address, newAddress), // 카드의 주소 줄 글
     roomCount: Number.isFinite(rooms) ? rooms : null,
     emoji: text(row.storeEmoji),
     is24h: Number(row.is24h) === 1,
@@ -128,19 +163,19 @@ function toStore(row) {
 
 async function listStores() {
   if (!isReady()) return [];
-  const [rows] = await getPool().query(`SELECT * FROM INFO_STORE WHERE ${WHERE} ORDER BY storeNo ASC`, [REGION]);
+  const [rows] = await getPool().query(`SELECT s.*, c.*, e.* FROM ${FROM} WHERE ${WHERE} ORDER BY s.storeNo ASC`, [REGION]);
   return rows.map(toStore);
 }
 
 async function getStore(id) {
   if (!isReady() || !Number.isInteger(id) || id <= 0) return null;
-  const [rows] = await getPool().query(`SELECT * FROM INFO_STORE WHERE storeNo = ? AND ${WHERE} LIMIT 1`, [id, REGION]);
+  const [rows] = await getPool().query(`SELECT s.*, c.*, e.* FROM ${FROM} WHERE s.storeNo = ? AND ${WHERE} LIMIT 1`, [id, REGION]);
   return rows[0] ? toStore(rows[0]) : null;
 }
 
 async function countStores() {
   if (!isReady()) return 0;
-  const [rows] = await getPool().query(`SELECT COUNT(*) AS n FROM INFO_STORE WHERE ${WHERE}`, [REGION]);
+  const [rows] = await getPool().query(`SELECT COUNT(*) AS n FROM INFO_STORE s WHERE ${WHERE}`, [REGION]);
   return Number(rows[0].n);
 }
 

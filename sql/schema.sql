@@ -136,6 +136,15 @@ CREATE TABLE IF NOT EXISTS bookmarks (
   CONSTRAINT fk_bookmarks_post FOREIGN KEY (post_id) REFERENCES posts(id)
 ) ENGINE=InnoDB;
 
+-- 실시간강남 즐겨찾기한 가게 (store_id = 챗봇 DB INFO_STORE.storeNo, 다른 DB 라 외래키 없음)
+CREATE TABLE IF NOT EXISTS store_favorites (
+  user_id    INT UNSIGNED NOT NULL,
+  store_id   INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, store_id),
+  CONSTRAINT fk_store_favorites_user FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS reports (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   reporter_id INT UNSIGNED NOT NULL,
@@ -310,3 +319,50 @@ CREATE TABLE IF NOT EXISTS notifications (
   KEY idx_notif_unread (user_id, read_at),
   CONSTRAINT fk_notif_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- 가계부 (마이페이지 → 가계부, routes/ledger.js). 모두 본인만 봄
+--   ledger_entries: 그날 수입(in)·지출(out) 항목별 금액. 0원이면 줄을 지움
+--   ledger_memos: 그날 메모장 (메모 탭)
+--   ledger_rooms: 그날 진행한 방 (방번호·구좌·메모). 여성 회원의 메모 탭에 같이 보임 (나중에 나올 기능과 이어 쓸 기록)
+--   ledger_settings: 수입·지출 기본 항목(JSON 배열)과 달력에 보일 항목(cnt,in,out,net 쉼표)
+CREATE TABLE IF NOT EXISTS ledger_entries (
+  user_id    INT UNSIGNED NOT NULL,
+  day        DATE         NOT NULL,
+  kind       ENUM('in','out') NOT NULL,
+  label      VARCHAR(20)  NOT NULL,
+  amount     INT UNSIGNED NOT NULL,
+  sort       TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, day, kind, label),
+  CONSTRAINT fk_ledger_entries_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS ledger_rooms (
+  id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id    INT UNSIGNED NOT NULL,
+  day        DATE         NOT NULL,
+  room_no    VARCHAR(20)  NOT NULL,
+  account    VARCHAR(30)  NULL,          -- 구좌
+  memo       VARCHAR(200) NULL,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_ledger_rooms_day (user_id, day),
+  CONSTRAINT fk_ledger_rooms_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS ledger_memos (
+  user_id    INT UNSIGNED NOT NULL,
+  day        DATE         NOT NULL,
+  body       TEXT         NOT NULL,
+  updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, day),
+  CONSTRAINT fk_ledger_memos_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS ledger_settings (
+  user_id        INT UNSIGNED NOT NULL PRIMARY KEY,
+  income_labels  VARCHAR(500) NULL,
+  expense_labels VARCHAR(500) NULL,
+  cal_show       VARCHAR(30)  NULL,
+  CONSTRAINT fk_ledger_settings_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB
+;

@@ -19,7 +19,7 @@
       map.setZoomable(false); // 페이지를 스크롤하다 지도가 확대되지 않게 (확대 버튼도 두지 않음)
       new kakao.maps.Marker({ map: map, position: pos });
       // 화면 크기가 바뀌어도 핀이 가운데에
-      window.addEventListener('resize', function () { map.relayout(); map.setCenter(pos); });
+      window.page.on(window, 'resize', function () { map.relayout(); map.setCenter(pos); });
     };
     var geocoder = new kakao.maps.services.Geocoder();
     geocoder.addressSearch(address, function (res, st) {

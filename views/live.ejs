@@ -36,7 +36,8 @@
         <div class="store-map-top">
           <p class="store-map-status" data-map-status role="status" aria-live="polite">지도를 불러오는 중이에요.</p>
         </div>
-        <a class="store-pop" data-map-card hidden href="#">
+        <div class="store-pop-wrap store-card-wrap" data-map-card data-fav-item hidden>
+        <a class="store-pop" data-map-link href="#">
           <span class="store-thumb" aria-hidden="true"><span class="store-emoji" data-f="emoji"></span><span class="store-thumb-label" data-f="place"></span></span>
           <span class="store-main">
             <span class="store-title"><span class="open-dot" data-f="open" role="img"></span><span class="map-cat-tag" data-f="cattag"></span> <span data-f="name"></span></span>
@@ -45,6 +46,8 @@
             <span class="store-tags"><span class="store-tag" data-f="hours"></span></span>
           </span>
         </a>
+        <button type="button" class="fav-btn" data-fav="" aria-pressed="false" aria-label="즐겨찾기" title="즐겨찾기"><%- include('partials/icon-bookmark') %></button>
+        </div>
       </div>
       <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=<%= encodeURIComponent(kakaoKey) %>&libraries=services&autoload=false" defer></script>
       <script src="/js/live-map.js" defer></script>
@@ -53,7 +56,7 @@
     <ul class="store-list">
       <% stores.forEach(function (s) { %>
         <li>
-          <%- include('partials/store-card', { s, colorOf, NONE }) %>
+          <%- include('partials/store-card', { s, colorOf, NONE, fav: favs.has(s.id) }) %>
         </li>
       <% }) %>
     </ul>

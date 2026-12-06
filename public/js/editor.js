@@ -55,7 +55,7 @@
 
   // 툴바를 눌러도 선택한 글자가 풀리지 않게 선택 범위를 기억
   var saved = null;
-  document.addEventListener('selectionchange', function () {
+  window.page.on(document, 'selectionchange', function () {
     var sel = window.getSelection();
     if (sel.rangeCount && area.contains(sel.anchorNode)) saved = sel.getRangeAt(0).cloneRange();
   });
@@ -208,7 +208,7 @@
     box.hidden = !open;
     bar.querySelector('[data-palette="' + type + '"]').setAttribute('aria-expanded', open ? 'true' : 'false');
   };
-  document.addEventListener('click', function (e) { if (!root.contains(e.target)) closePalettes(); });
+  window.page.on(document, 'click', function (e) { if (!root.contains(e.target)) closePalettes(); });
   root.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePalettes(); });
 
   area.addEventListener('input', sync);
@@ -302,7 +302,7 @@
     var img = e.target.closest && e.target.closest('img');
     pick(img && area.contains(img) ? img : null);
   });
-  document.addEventListener('click', function (e) { if (!root.contains(e.target)) pick(null); });
+  window.page.on(document, 'click', function (e) { if (!root.contains(e.target)) pick(null); });
   area.addEventListener('keydown', function (e) {
     if (pickedImg && (e.key === 'Delete' || e.key === 'Backspace')) {
       e.preventDefault();

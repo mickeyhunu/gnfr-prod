@@ -24,7 +24,7 @@ pm2 restart server
 git fetch --all --prune
 git pull --ff-only origin "main"
 sudo nginx -t && sudo systemctl reload nginx --- 적용
-pm2 restart server --- 재실행
+pm2 restart gangnam-forest --- 재실행
 
 git add .
 git commit -m "Update"

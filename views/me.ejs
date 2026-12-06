@@ -46,6 +46,19 @@
     </dl>
   </section>
 
+  <div class="section-head">
+    <h2>가계부</h2>
+  </div>
+  <% const lp = ledgerPreview.total; const dash = (n) => (n ? won(n) : '-'); %>
+  <a class="lg-preview" href="/ledger" aria-label="가계부 열기: <%= ledgerPreview.m %>월 수입 <%= dash(lp.in) %>, 지출 <%= dash(lp.out) %>, 순수익 <%= dash(lp.net) %>">
+    <span class="lg-preview-head"><b><%= ledgerPreview.m %>월 수익</b><small>가계부 ›</small></span>
+    <span class="lgc-sum-row" aria-hidden="true">
+      <span class="lgc-sum-item"><span>수입</span><b class="in"><%= dash(lp.in) %></b></span>
+      <span class="lgc-sum-item"><span>지출</span><b class="out"><%= dash(lp.out) %></b></span>
+      <span class="lgc-sum-item"><span>순수익</span><b class="net<%= lp.net < 0 ? ' minus' : '' %>"><%= dash(lp.net) %></b></span>
+    </span>
+  </a>
+
   <div class="section-head" id="referral">
     <h2 id="referral-title">추천인 코드</h2>
   </div>
