@@ -1632,7 +1632,7 @@ html.lg-sheet-open { overflow: hidden; }
 .hp-tm { --chat-ink: #111; --chat-muted: #6b7280; --chat-line: #d4d4d8; padding: 10px 10px 10px 12px; border-radius: 12px; background: #fff; color: var(--chat-ink); }
 .hp-tm-store { font-size: 11px; color: var(--chat-muted); }
 .hp-tm-x { flex: none; height: 34px; padding: 0 8px; border: 1px solid var(--chat-line); border-radius: 8px; background: #fff; color: var(--chat-muted); font-size: 12px; cursor: pointer; }
-.hp-hist { list-style: none; margin: 0; padding: 6px 8px; border-radius: 12px; background: #fff; color: #111; counter-reset: hist; flex: none; max-height: 120px; overflow-y: auto; overscroll-behavior: contain; } /* 끝난 방이 쌓이면 이 안에서 스크롤 */
+.hp-hist { list-style: none; margin: 0; padding: 6px 8px; border-radius: 12px; background: #fff; color: #111; counter-reset: hist; flex: none; overflow-y: auto; overscroll-behavior: contain; } /* 끝난 방이 쌓이면 이 안에서 스크롤 */
 .hp-hist-row { display: flex; align-items: center; gap: 4px; padding: 4px 0; counter-increment: hist; border-bottom: 1px solid #f1f1f4; }
 .hp-hist-row:last-child { border-bottom: 0; }
 .hp-hist-row::before { content: counter(hist) '.'; flex: none; width: 1.6em; font-size: 14px; font-weight: 700; color: #6b7280; }
