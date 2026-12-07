@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const session = require('express-session');
 const MySQLStore = require('express-mysql-session')(session);
@@ -46,6 +47,22 @@ app.use(
 );
 
 app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: config.isProd ? '7d' : 0 }));
+// css·js 주소 뒤에 붙일 버전 (?v=): 파일 내용이 바뀌면 값이 바뀌어, 7일 캐시가 있어도 배포하면 새 파일을 받음
+//   views 에서 <%= assetV %> 로 씀 (서버를 켤 때 public/css·js 내용으로 한 번 계산)
+app.locals.assetV = (() => {
+  const h = require('crypto').createHash('sha1');
+  const walk = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const name of fs.readdirSync(dir).sort()) {
+      const p = path.join(dir, name);
+      if (fs.statSync(p).isDirectory()) walk(p);
+      else if (/\.(css|js)$/.test(name)) h.update(name).update(fs.readFileSync(p));
+    }
+  };
+  walk(path.join(__dirname, '..', 'public', 'css'));
+  walk(path.join(__dirname, '..', 'public', 'js'));
+  return h.digest('hex').slice(0, 10);
+})();
 // 광고 본문 이미지: 보통은 화면에 S3 주소로 바로 나감. 서버 디스크에 남은 예전 이미지는 여기서, 없으면 S3 로 넘김
 app.use('/ad-img', express.static(path.join(__dirname, '..', 'uploads', 'ad-images'), { maxAge: '30d', index: false }));
 app.get('/ad-img/:name', (req, res, next) => {

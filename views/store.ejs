@@ -140,9 +140,9 @@
     </div>
   </article>
 </section>
-<script src="/js/store.js" defer></script>
+<script src="/js/store.js?v=<%= assetV %>" defer></script>
 <% if (kakaoKey) { %>
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=<%= encodeURIComponent(kakaoKey) %>&libraries=services&autoload=false" defer></script>
-<script src="/js/store-map.js" defer></script>
+<script src="/js/store-map.js?v=<%= assetV %>" defer></script>
 <% } %>
 <%- include('partials/foot') %>

@@ -62,6 +62,116 @@
     });
   }
 
+  // ── 캘린더·통계: 가운데 '2026년 12월' 을 누르면 달(월별 통계는 해) 고르기 ──
+  //   위 ‹ › 로 해(해 고르기는 12해씩)를 넘기고, 칸을 누르면 그 달로 (사이트 공통 화면 바꾸기)
+  //   방향키로 칸 사이 이동, Esc·바깥 누르기로 닫힘
+  var pickBtn = wrap && wrap.querySelector('[data-month-pick]');
+  if (pickBtn) {
+    var MIN_Y = 2000, MAX_Y = 2100;
+    var pickKind = pickBtn.getAttribute('data-month-pick'); // month | year
+    var selY = Number(pickBtn.getAttribute('data-y'));
+    var selM = Number(pickBtn.getAttribute('data-m'));
+    var pickHref = pickBtn.getAttribute('data-href');
+    var nowD = new Date();
+    var nowY = nowD.getFullYear(), nowM = nowD.getMonth() + 1;
+    var viewY = selY; // 달 고르기: 보고 있는 해 / 해 고르기: 보이는 12해의 첫 해
+    var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var pop = document.createElement('div');
+    pop.className = 'lgc-pick';
+    pop.id = 'lgc-pick';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', pickKind === 'year' ? '해 고르기' : '달 고르기');
+    pop.hidden = true;
+    pop.innerHTML =
+      '<div class="lgc-pick-head">' +
+        '<button type="button" class="lgc-nav-btn" data-pick-step="-1"></button>' +
+        '<span class="lgc-pick-title" aria-live="polite"></span>' +
+        '<button type="button" class="lgc-nav-btn" data-pick-step="1"></button>' +
+      '</div><div class="lgc-pick-grid"></div>';
+    var navIcons = pickBtn.parentNode.querySelectorAll('a.lgc-nav-btn');
+    var stepBtns = pop.querySelectorAll('[data-pick-step]');
+    stepBtns[0].innerHTML = navIcons[0] ? navIcons[0].innerHTML : '‹';
+    stepBtns[1].innerHTML = navIcons[1] ? navIcons[1].innerHTML : '›';
+    pickBtn.parentNode.appendChild(pop);
+    pickBtn.setAttribute('aria-controls', 'lgc-pick');
+    var grid = pop.querySelector('.lgc-pick-grid');
+    var ptitle = pop.querySelector('.lgc-pick-title');
+
+    var render = function () {
+      var html = '';
+      if (pickKind === 'year') {
+        viewY = Math.max(MIN_Y, Math.min(viewY, MAX_Y - 11));
+        ptitle.textContent = viewY + ' ~ ' + (viewY + 11) + '년';
+        stepBtns[0].setAttribute('aria-label', '이전 12해');
+        stepBtns[1].setAttribute('aria-label', '다음 12해');
+        stepBtns[0].disabled = viewY <= MIN_Y;
+        stepBtns[1].disabled = viewY + 11 >= MAX_Y;
+        for (var y = viewY; y < viewY + 12; y++) {
+          html += '<button type="button" class="lgc-pick-cell' + (y === selY ? ' on' : '') + (y === nowY ? ' now' : '') + '" data-pick="' + y + '"' + (y === selY ? ' aria-current="true"' : '') + '>' + y + '</button>';
+        }
+      } else {
+        ptitle.textContent = viewY + '년';
+        stepBtns[0].setAttribute('aria-label', '이전 해');
+        stepBtns[1].setAttribute('aria-label', '다음 해');
+        stepBtns[0].disabled = viewY <= MIN_Y;
+        stepBtns[1].disabled = viewY >= MAX_Y;
+        for (var m = 1; m <= 12; m++) {
+          var sel = viewY === selY && m === selM;
+          html += '<button type="button" class="lgc-pick-cell' + (sel ? ' on' : '') + (viewY === nowY && m === nowM ? ' now' : '') + '" data-pick="' + viewY + '-' + pad2(m) + '" aria-label="' + viewY + '년 ' + m + '월"' + (sel ? ' aria-current="true"' : '') + '>' + m + '월</button>';
+        }
+      }
+      grid.innerHTML = html;
+    };
+    var setPick = function (open) {
+      pop.hidden = !open;
+      pickBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        viewY = pickKind === 'year' ? selY - 5 : selY;
+        render();
+        var f = grid.querySelector('.on') || grid.querySelector('.now') || grid.firstElementChild;
+        if (f) f.focus();
+      }
+    };
+    pickBtn.addEventListener('click', function () {
+      setPick(pop.hidden);
+    });
+    pop.addEventListener('click', function (e) {
+      var step = e.target.closest('[data-pick-step]');
+      if (step) {
+        viewY += Number(step.getAttribute('data-pick-step')) * (pickKind === 'year' ? 12 : 1);
+        render();
+        return;
+      }
+      var cell = e.target.closest('[data-pick]');
+      if (!cell) return;
+      var v = cell.getAttribute('data-pick');
+      setPick(false);
+      if (cell.classList.contains('on')) { pickBtn.focus(); return; }
+      window.softNav(pickHref + v, { keepScroll: true });
+    });
+    // 방향키: 칸 사이 이동 (한 줄 3칸)
+    grid.addEventListener('keydown', function (e) {
+      var cells = Array.prototype.slice.call(grid.children);
+      var i = cells.indexOf(document.activeElement);
+      if (i < 0) return;
+      var d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      var j = Math.max(0, Math.min(cells.length - 1, i + d));
+      cells[j].focus();
+    });
+    page.on(document, 'click', function (e) {
+      if (!pop.hidden && !pop.contains(e.target) && !pickBtn.contains(e.target)) setPick(false);
+    });
+    page.on(document, 'keydown', function (e) {
+      if (e.key === 'Escape' && !pop.hidden) { setPick(false); pickBtn.focus(); }
+    });
+    // 팝업 밖으로 초점이 나가면 닫힘 (Tab 으로 빠져나갈 때)
+    pop.addEventListener('focusout', function (e) {
+      if (e.relatedTarget && !pop.contains(e.relatedTarget) && e.relatedTarget !== pickBtn) setPick(false);
+    });
+  }
+
   // ── 캘린더·통계: 좌우로 밀어 이전/다음 달(월별은 해)로 ──
   //   손가락: 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 이전 달 (밀고 있는 동안 화면이 따라옴)
   //   트랙패드·가로 휠: 가로로 충분히 굴리면 넘어감. 넘어온 새 달은 반대쪽에서 들어옴
@@ -179,6 +289,10 @@
       var on = root.querySelector('[data-day-tab].on');
       return on ? on.getAttribute('data-day-tab') : 'money';
     };
+    var setTab = function (key) {
+      var tab = root.querySelector('[data-day-tab="' + key + '"]');
+      if (tab) tab.click();
+    };
     Array.prototype.forEach.call(tabs, function (tab) {
       tab.addEventListener('click', function () {
         var key = tab.getAttribute('data-day-tab');
@@ -200,6 +314,60 @@
         }
       });
     });
+
+    // 카드를 좌우로 밀어 탭 바꾸기: 왼쪽으로 밀면 메모, 오른쪽으로 밀면 수입기록부 (밀고 있는 동안 카드가 따라옴)
+    //   입력칸·글상자에서 시작한 건 안 봄 (커서 옮기기·글 고르기). 세로로 먼저 움직이면 스크롤(·시트 끌어 닫기)에 맡김
+    var swipeCard = root.querySelector('.lg-card');
+    if (swipeCard && tabs.length === 2) {
+      var order = ['money', 'memo'];
+      var sw = null;
+      var swReset = function (animate) {
+        swipeCard.style.transition = animate ? 'transform .2s ease-out, opacity .2s ease-out' : '';
+        swipeCard.style.transform = '';
+        swipeCard.style.opacity = '';
+      };
+      swipeCard.addEventListener('touchstart', function (e) {
+        sw = null;
+        if (e.touches.length !== 1 || e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+        sw = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(), dx: 0, horiz: null };
+      }, { passive: true });
+      swipeCard.addEventListener('touchmove', function (e) {
+        if (!sw) return;
+        if (e.touches.length !== 1) { sw = null; swReset(true); return; }
+        var dx = e.touches[0].clientX - sw.x0;
+        var dy = e.touches[0].clientY - sw.y0;
+        if (sw.horiz === null) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          sw.horiz = Math.abs(dx) > Math.abs(dy);
+          if (!sw.horiz) { sw = null; return; }
+          swipeCard.style.transition = 'none';
+        }
+        if (e.cancelable) e.preventDefault();
+        var i = order.indexOf(curTab());
+        var edge = (dx > 0 && i === 0) || (dx < 0 && i === order.length - 1); // 더 갈 탭이 없으면 조금만 따라옴
+        sw.dx = dx;
+        swipeCard.style.transform = 'translateX(' + (edge ? dx * 0.2 : dx * 0.6) + 'px)';
+      }, { passive: false });
+      var swEnd = function () {
+        var s = sw;
+        sw = null;
+        if (!s || !s.horiz) return;
+        var i = order.indexOf(curTab());
+        var to = i + (s.dx < 0 ? 1 : -1);
+        var fast = Date.now() - s.t0 < 300 && Math.abs(s.dx) > 30;
+        if (to < 0 || to >= order.length || !(Math.abs(s.dx) > swipeCard.offsetWidth * 0.2 || fast)) { swReset(true); return; }
+        var dir = s.dx < 0 ? 1 : -1;
+        setTab(order[to]);
+        // 새 탭이 미는 쪽 반대편에서 들어옴
+        swipeCard.style.transition = 'none';
+        swipeCard.style.transform = 'translateX(' + dir * 24 + '%)';
+        swipeCard.style.opacity = '0';
+        void swipeCard.offsetWidth;
+        swReset(true);
+      };
+      swipeCard.addEventListener('touchend', swEnd);
+      swipeCard.addEventListener('touchcancel', function () { sw = null; swReset(true); });
+    }
 
     // 합계 다시 계산
     var sumOf = function (kind) {
@@ -434,31 +602,90 @@
     });
     dlg.addEventListener('submit', onSubmit);
 
-    // 위쪽(손잡이·날짜 줄)을 아래로 끌면 닫힘
-    var sy = 0, dy = 0, st = 0, dragging = false;
-    dlg.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || !e.target.closest('.lg-sheet-grip, .lg-day-head') || e.target.closest('button')) return;
-      dragging = true;
-      sy = e.touches[0].clientY;
-      dy = 0;
-      st = Date.now();
-      card.style.transition = 'none';
-    }, { passive: true });
-    dlg.addEventListener('touchmove', function (e) {
-      if (!dragging) return;
-      dy = Math.max(0, e.touches[0].clientY - sy);
-      e.preventDefault();
-      card.style.transform = 'translateY(' + dy + 'px)';
-    }, { passive: false });
+    // 아래로 끌어 닫기: 손잡이·날짜 줄은 언제나, 그 밖(본문)은 본문 스크롤이 맨 위일 때만 (손가락)
+    //   마우스는 손잡이·날짜 줄에서만 (본문에서 끌면 글자 고르기와 겹치므로)
+    //   카드가 손가락을 따라 내려오고, 25% 넘게 내리거나 빠르게 휙 내리면 닫힘. 아니면 제자리로
+    //   입력칸·글상자에서 시작한 건 끌기로 안 봄 (글 고르기·커서 옮기기)
+    var FIELD = 'input, textarea, select, [contenteditable="true"]';
+    var drag = null; // { y0, x0, dy, mode: 'grip'|'body', state: 0 고르는 중 | 1 끄는 중 | -1 아님, pts: 최근 위치 }
+    var scrolledInside = function (el) { // 본문 안의 다른 스크롤 상자가 내려가 있으면 그 스크롤이 먼저
+      for (; el && el !== body; el = el.parentElement) if (el.scrollTop > 0) return true;
+      return body.scrollTop > 0;
+    };
+    var beginDrag = function (target, x, y) {
+      if (!isOpen || target.closest(FIELD)) return null;
+      var grip = !!target.closest('.lg-sheet-grip, .lg-day-head');
+      if (!grip && scrolledInside(target)) return null;
+      return { x0: x, y0: y, dy: 0, mode: grip ? 'grip' : 'body', state: 0, pts: [{ y: y, t: Date.now() }] };
+    };
+    // 움직임 하나 처리. 끄는 중이면 true (그때는 기본 동작=스크롤을 막아야 함)
+    var moveDrag = function (x, y) {
+      var dx = x - drag.x0;
+      var dy = y - drag.y0;
+      if (drag.state === 0) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return drag.mode === 'grip' || dy > 0; // 아직 모름: 위가 맨 위면 아래로 당기는 건 미리 막아 둠
+        if (dy > 0 && dy > Math.abs(dx)) {
+          drag.state = 1;
+          drag.y0 = y; // 여기서부터 따라오게 (갑자기 튀지 않게)
+          card.style.transition = 'none';
+          dy = 0;
+        } else {
+          drag.state = -1;
+          return false;
+        }
+      }
+      if (drag.state !== 1) return false;
+      drag.dy = Math.max(0, dy);
+      card.style.transform = 'translateY(' + drag.dy + 'px)';
+      var now = Date.now();
+      drag.pts.push({ y: y, t: now });
+      while (drag.pts.length > 2 && now - drag.pts[0].t > 100) drag.pts.shift();
+      return true;
+    };
     var endDrag = function () {
-      if (!dragging) return;
-      dragging = false;
+      var d = drag;
+      drag = null;
+      if (!d || d.state !== 1) return;
+      var a = d.pts[0], b = d.pts[d.pts.length - 1];
+      var v = b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0; // px/ms, 아래로 +
+      if (d.dy > card.offsetHeight * 0.25 || (v > 0.5 && d.dy > 30)) {
+        card.style.transition = 'transform .18s ease-in';
+        requestClose();
+        if (isOpen && !closingByUs) springBack(); // 저장 안 한 내용이 있어 남기로 함
+        return;
+      }
+      springBack();
+    };
+    var springBack = function () {
       card.style.transition = 'transform .2s ease-out';
       card.style.transform = '';
-      if (dy > card.offsetHeight * 0.25 || (Date.now() - st < 300 && dy > 40)) requestClose();
     };
+
+    dlg.addEventListener('touchstart', function (e) {
+      drag = e.touches.length === 1 ? beginDrag(e.target, e.touches[0].clientX, e.touches[0].clientY) : null;
+    }, { passive: true });
+    dlg.addEventListener('touchmove', function (e) {
+      if (!drag) return;
+      if (e.touches.length !== 1) { endDrag(); return; }
+      if (moveDrag(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault();
+    }, { passive: false });
     dlg.addEventListener('touchend', endDrag);
-    dlg.addEventListener('touchcancel', endDrag);
+    dlg.addEventListener('touchcancel', function () { if (drag && drag.state === 1) springBack(); drag = null; });
+
+    // 마우스
+    dlg.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      if (!e.target.closest('.lg-sheet-grip, .lg-day-head') || e.target.closest('button, a')) return;
+      drag = beginDrag(e.target, e.clientX, e.clientY);
+      if (!drag) return;
+      e.preventDefault(); // 글자 고르기 안 되게
+      card.setPointerCapture(e.pointerId);
+    });
+    card.addEventListener('pointermove', function (e) {
+      if (drag && e.pointerType === 'mouse') moveDrag(e.clientX, e.clientY);
+    });
+    card.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse') endDrag(); });
+    card.addEventListener('pointercancel', function (e) { if (e.pointerType === 'mouse') { if (drag && drag.state === 1) springBack(); drag = null; } });
   }
 
   // 받아 온 하루 화면을 시트 안에 넣기

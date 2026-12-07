@@ -1353,6 +1353,22 @@ body.addr-open { overflow: hidden; }
 .lgc-nav-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--ink-2); text-decoration: none; }
 a.lgc-nav-btn:hover { background: var(--line-2); color: var(--ink); }
 .lgc-month { min-width: 112px; text-align: center; font-size: 17px; font-weight: 700; }
+button.lgc-month { height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--ink); font-family: inherit; cursor: pointer; }
+button.lgc-month:hover, button.lgc-month[aria-expanded="true"] { background: var(--line-2); }
+button.lgc-month:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+/* 달·해 고르기 (가운데 제목 누르면) */
+.lgc-pick { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); z-index: 7; width: 252px; max-width: calc(100vw - 32px); padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 8px 24px rgba(23, 33, 28, .14); }
+.lgc-pick-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.lgc-pick-head .lgc-nav-btn { border: 0; background: none; cursor: pointer; }
+.lgc-pick-head .lgc-nav-btn:hover:not(:disabled) { background: var(--line-2); color: var(--ink); }
+.lgc-pick-head .lgc-nav-btn:disabled { opacity: .3; cursor: default; }
+.lgc-pick-title { font-size: 15px; font-weight: 700; }
+.lgc-pick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.lgc-pick-cell { height: 40px; border: 1px solid transparent; border-radius: 10px; background: var(--ground); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.lgc-pick-cell:hover { background: var(--line-2); }
+.lgc-pick-cell.now { border-color: var(--green); color: var(--green); font-weight: 700; }
+.lgc-pick-cell.on { background: var(--green); border-color: var(--green); color: #fff; font-weight: 700; }
+.lgc-pick-cell:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .lgc-tools { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
 .lgc-icon-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--muted); }
 .lgc-icon-btn.on { color: var(--green); border-color: var(--green); }
@@ -1499,9 +1515,12 @@ html.lg-sheet-open { overflow: hidden; }
 .lg-sheet-card { height: 85vh; height: 85dvh; background: var(--ground); border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 -4px 20px rgba(23, 33, 28, .12); }
 .lg-sheet-grip { flex: none; display: flex; justify-content: center; padding: 10px 0 4px; cursor: grab; touch-action: none; }
 .lg-sheet-grip span { width: 40px; height: 4px; border-radius: 2px; background: var(--field); }
-.lg-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.lg-sheet-body { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .lg-wrap.lg-sheet-wrap { padding: 4px 16px calc(20px + env(safe-area-inset-bottom)); }
 .lg-sheet .lg-day-head { touch-action: none; }
+/* 하루 카드: 좌우로 밀어 수입기록부·메모 탭 바꾸기 (public/js/ledger.js). 가로 움직임은 스크립트가 받음 */
+[data-ledger-day] { overflow-x: clip; }
+[data-ledger-day] .lg-card { touch-action: pan-y; }
 .lg-sheet-msg { margin: 40px 16px; text-align: center; font-size: 14px; color: var(--muted); }
 
 /* 화면 바꾸는 중 (public/js/app.js softNav): 맨 위 얇은 막대 */

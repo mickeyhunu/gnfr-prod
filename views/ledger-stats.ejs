@@ -5,7 +5,7 @@
 
   <div class="lgc-monthnav">
     <a class="lgc-nav-btn" href="<%= prevHref %>" aria-label="<%= p === 'month' ? '이전 해' : '이전 달' %>"><%- icon.left %></a>
-    <span class="lgc-month"><%= label %></span>
+    <button type="button" class="lgc-month" data-month-pick="<%= pick.kind %>" data-y="<%= pick.y %>" data-m="<%= pick.m %>" data-href="<%= pick.href %>" aria-haspopup="dialog" aria-expanded="false" aria-label="<%= label %>, <%= pick.kind === 'year' ? '해' : '달' %> 고르기"><%= label %></button>
     <a class="lgc-nav-btn" href="<%= nextHref %>" aria-label="<%= p === 'month' ? '다음 해' : '다음 달' %>"><%- icon.right %></a>
   </div>
 
@@ -33,5 +33,5 @@
     </div>
   <% } %>
 </main>
-<script src="/js/ledger.js" defer></script>
+<script src="/js/ledger.js?v=<%= assetV %>" defer></script>
 <%- include('partials/foot') %>

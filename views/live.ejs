@@ -50,7 +50,7 @@
         </div>
       </div>
       <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=<%= encodeURIComponent(kakaoKey) %>&libraries=services&autoload=false" defer></script>
-      <script src="/js/live-map.js" defer></script>
+      <script src="/js/live-map.js?v=<%= assetV %>" defer></script>
     <% } %>
   <% } else { %>
     <ul class="store-list">

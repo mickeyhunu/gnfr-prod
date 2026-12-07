@@ -14,8 +14,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Gowun+Batang:wght@700&display=swap">
   <link rel="icon" href="/images/brand/favicon.webp" type="image/webp">
   <link rel="apple-touch-icon" href="/images/brand/favicon.webp">
-  <link rel="stylesheet" href="/css/style.css">
-  <script src="/js/app.js" defer></script>
+  <link rel="stylesheet" href="/css/style.css?v=<%= assetV %>">
+  <script src="/js/app.js?v=<%= assetV %>" defer></script>
 </head>
 <body>
 <div class="app<%= locals.bodyClass ? ' ' + bodyClass : '' %><%= locals.nav ? ' has-tabbar' : '' %>">

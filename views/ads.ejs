@@ -43,7 +43,7 @@
       </a>
     </div>
     <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=<%= encodeURIComponent(kakaoKey) %>&libraries=services&autoload=false" defer></script>
-    <script src="/js/ads-map.js" defer></script>
+    <script src="/js/ads-map.js?v=<%= assetV %>" defer></script>
   <% } %>
 </main>
 <%- include('partials/foot') %>

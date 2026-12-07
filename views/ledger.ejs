@@ -37,7 +37,7 @@
 
   <div class="lgc-monthnav">
     <a class="lgc-nav-btn" href="<%= prevHref %>" aria-label="이전 달"><%- icon.left %></a>
-    <span class="lgc-month"><%= y %>년 <%= m %>월</span>
+    <button type="button" class="lgc-month" data-month-pick="month" data-y="<%= y %>" data-m="<%= m %>" data-href="/ledger?m=" aria-haspopup="dialog" aria-expanded="false" aria-label="<%= y %>년 <%= m %>월, 달 고르기"><%= y %>년 <%= m %>월</button>
     <a class="lgc-nav-btn" href="<%= nextHref %>" aria-label="다음 달"><%- icon.right %></a>
     <div class="lgc-tools">
       <button type="button" class="lgc-icon-btn<%= show.length < showKeys.length ? ' on' : '' %>" data-show-toggle aria-controls="lgc-show" aria-expanded="false" aria-label="달력에 표시 항목 고르기" title="개수·수입·지출·순수익 중 보일 항목을 골라요"><%- icon.sliders %></button>
@@ -82,5 +82,5 @@
   </div>
 
 </main>
-<script src="/js/ledger.js" defer></script>
+<script src="/js/ledger.js?v=<%= assetV %>" defer></script>
 <%- include('partials/foot') %>

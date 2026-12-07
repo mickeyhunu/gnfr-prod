@@ -118,7 +118,7 @@
     </div>
     <button type="submit" class="btn-primary" <%= ntsReady ? '' : 'disabled' %>>다음: 광고 작성</button>
   </form>
-  <script src="/js/addr-search.js" defer></script>
+  <script src="/js/addr-search.js?v=<%= assetV %>" defer></script>
 
   <% } else { %>
   <section class="biz-ok" aria-label="확인된 사업자">
@@ -332,10 +332,10 @@
     <button type="submit" class="btn-primary"><%= edit ? '수정해서 다시 심사받기' : '광고 등록하기' %></button>
     <p class="fine">운영자가 확인한 뒤 올라가요. 게시 중에도 국세청 사업자 상태를 주기적으로 다시 확인해요.</p>
   </form>
-  <script src="/js/editor.js" defer></script>
-  <script src="/js/ad-cover.js" defer></script>
-  <script src="/js/addr-search.js" defer></script>
-  <script src="/js/ad-hours.js" defer></script>
+  <script src="/js/editor.js?v=<%= assetV %>" defer></script>
+  <script src="/js/ad-cover.js?v=<%= assetV %>" defer></script>
+  <script src="/js/addr-search.js?v=<%= assetV %>" defer></script>
+  <script src="/js/ad-hours.js?v=<%= assetV %>" defer></script>
   <% } %>
 </main>
 <%- include('partials/foot') %>

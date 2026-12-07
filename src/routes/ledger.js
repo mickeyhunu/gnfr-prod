@@ -238,6 +238,7 @@ router.get('/ledger/stats', async (req, res, next) => {
     let label;
     let prevHref;
     let nextHref;
+    let pick; // 가운데 제목 누르면 뜨는 달·해 고르기 (public/js/ledger.js)
 
     if (p === 'month') {
       // 한 해의 1 ~ 12월
@@ -252,6 +253,7 @@ router.get('/ledger/stats', async (req, res, next) => {
       label = `${y}년`;
       prevHref = `/ledger/stats?p=month&y=${y - 1}`;
       nextHref = `/ledger/stats?p=month&y=${y + 1}`;
+      pick = { kind: 'year', y, m: t.m, href: '/ledger/stats?p=month&y=' };
     } else {
       const { y, m } = monthOf(req);
       const first = L.ymd(y, m, 1);
@@ -284,9 +286,10 @@ router.get('/ledger/stats', async (req, res, next) => {
       const next = L.addMonths(y, m, 1);
       prevHref = `/ledger/stats?p=${p}&m=${L.monthKey(prev.y, prev.m)}`;
       nextHref = `/ledger/stats?p=${p}&m=${L.monthKey(next.y, next.m)}`;
+      pick = { kind: 'month', y, m, href: `/ledger/stats?p=${p}&m=` };
     }
 
-    res.render('ledger-stats', base({ p, tabs: STATS_TABS, rows, sum, label, prevHref, nextHref }));
+    res.render('ledger-stats', base({ p, tabs: STATS_TABS, rows, sum, label, prevHref, nextHref, pick }));
   } catch (err) {
     next(err);
   }
