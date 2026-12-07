@@ -201,13 +201,14 @@ function withStats(talk, store) {
 
 // ── 도우미 이용 조건 (실시간은 누구나, 운영자는 바로) ──
 //   잎사귀 계급 이상: 제한 없음
-//   잎사귀 미만: 매일 게시글 1개 또는 댓글 5개 (하루는 한국 시간 오전 6시에 바뀜 — 밤새 일한 건 하루로, 도우미 현황판과 같게)
+//   잎사귀 미만: 매일 게시글 1개 또는 댓글 5개 (하루는 한국 시간 오후 3시에 바뀜: LIVE_DAY_HOUR)
 //   채우면 세션에 기억해서 주기적으로 부르는 글 확인 때마다 세지 않음 (계급은 계속, 하루 조건은 그날만)
 const LIVE_NEED = { posts: 1, comments: 5, rank: '잎사귀' };
 const liveRankLevel = () => Math.max(1, config.ranks.tiers.findIndex((t) => t.name === LIVE_NEED.rank) + 1);
+const LIVE_DAY_HOUR = 15; // 한국 시간 오후 3시
 function liveDayStart(now = Date.now()) {
-  const k = new Date(now + 9 * 3600e3 - 6 * 3600e3); // 한국 시간에서 6시간 뺀 날짜 = 오늘(오전 6시 기준)
-  return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) + 6 * 3600e3 - 9 * 3600e3);
+  const k = new Date(now + 9 * 3600e3 - LIVE_DAY_HOUR * 3600e3); // 한국 시간에서 15시간 뺀 날짜 = 오늘(오후 3시 기준)
+  return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) + LIVE_DAY_HOUR * 3600e3 - 9 * 3600e3);
 }
 async function liveAccess(req) {
   const u = req.user;
