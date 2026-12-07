@@ -33,6 +33,19 @@
   kakao.maps.load(function () {
     var map = new kakao.maps.Map(box, { center: new kakao.maps.LatLng(37.4979, 127.0276), level: 6 });
     map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+    // 화면 높이가 바뀌어 지도 상자 크기가 달라지면(주소창 접힘·회전 등) 지도를 다시 맞춤 (가운데는 그대로)
+    if (window.ResizeObserver) {
+      var lastH = box.clientHeight, lastW = box.clientWidth;
+      var ro = new ResizeObserver(function () {
+        if (box.clientHeight === lastH && box.clientWidth === lastW) return;
+        lastH = box.clientHeight; lastW = box.clientWidth;
+        var c = map.getCenter();
+        map.relayout();
+        map.setCenter(c);
+      });
+      ro.observe(box);
+      if (window.page && window.page.cleanup) window.page.cleanup(function () { ro.disconnect(); });
+    }
     var geocoder = new kakao.maps.services.Geocoder();
     var places = new kakao.maps.services.Places();
     var bounds = new kakao.maps.LatLngBounds();

@@ -907,6 +907,11 @@ a.my-comment:hover { border-color: var(--field); }
 /* 실시간강남 지도 보기 */
 .store-map-wrap { position: relative; margin: 0 -16px; }
 .store-map-box { height: calc(100vh - 230px); height: calc(100dvh - 230px); min-height: 360px; background: var(--line-2); }
+/* 지도 보기: 위 칩 줄 아래부터 하단 바 바로 위까지 지도가 꽉 차게 (화면 높이·위 띠 유무와 상관없이) */
+.app:has(.list.is-map .store-map-wrap) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+.list.is-map:has(.store-map-wrap) { flex: 1; padding-bottom: 0; }
+.list.is-map .store-map-wrap { flex: 1; display: flex; flex-direction: column; }
+.list.is-map .store-map-box { flex: 1; height: auto; min-height: 360px; }
 /* 지도 위쪽 상태 글 */
 .store-map-top { position: absolute; left: 12px; right: 12px; top: 12px; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
 .store-map-status { align-self: stretch; margin: 0; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, .94); box-shadow: 0 2px 10px rgba(0, 0, 0, .12); font-size: 13px; color: var(--ink-2); }

@@ -66,8 +66,8 @@ const categoriesOf = (stores) => {
 };
 
 // 실시간강남 필터 (칩 바의 '필터' 버튼으로 여는 판)
-//   open=1: 지금 영업 중인 가게만 / dong=역삼동: 그 동네만 / sort: 기본(업종별) · name(가나다) · open(영업 중 먼저)
-const LIVE_SORTS = { base: '업종별', name: '가나다순', open: '영업 중 먼저' };
+//   open=1: 지금 영업 중인 가게만 / dong=역삼동: 그 동네만 / sort: 기본 open(영업 중 먼저 → 영업시간 정보 없음 → 영업 끝, 같은 묶음 안은 업종별) · base(업종별) · name(가나다)
+const LIVE_SORTS = { open: '영업 중 먼저', base: '업종별', name: '가나다순' };
 
 router.get('/live', requireLogin, async (req, res, next) => {
   try {
@@ -84,7 +84,7 @@ router.get('/live', requireLogin, async (req, res, next) => {
     const filter = {
       open: req.query.open === '1',
       dong: dongs.includes(req.query.dong) ? req.query.dong : null,
-      sort: LIVE_SORTS[req.query.sort] ? req.query.sort : 'base',
+      sort: LIVE_SORTS[req.query.sort] ? req.query.sort : 'open',
     };
     // 위쪽 검색바: 이름·업종·동·주소 등에 검색어가 들어간 가게만
     const searchQ = search.queryOf(req.query.q);
@@ -98,7 +98,8 @@ router.get('/live', requireLogin, async (req, res, next) => {
     const rank = new Map(categories.map((c, i) => [c, i]));
     const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
     const byCat = (a, b) => rank.get(a.category) - rank.get(b.category) || byName(a, b);
-    const openFirst = (a, b) => (b.isOpen === true) - (a.isOpen === true);
+    const openRank = (s) => (s.isOpen === true ? 0 : s.isOpen === false ? 2 : 1); // 영업 중 → 정보 없음 → 영업 끝
+    const openFirst = (a, b) => openRank(a) - openRank(b);
     const sorter = { base: byCat, name: byName, open: (a, b) => openFirst(a, b) || byCat(a, b) }[filter.sort];
     // 즐겨찾기한 가게는 어떤 정렬이든 맨 위
     const favs = await favoriteIds(req.user.id);
@@ -119,7 +120,7 @@ router.get('/live', requireLogin, async (req, res, next) => {
       toggles: [{ name: 'open', label: '영업 중인 가게만 보기', on: filter.open, dot: true }],
       groups: [
         { name: 'dong', legend: '동네', value: filter.dong || '', def: '', options: [['', '전체'], ...dongs.map((d) => [d, d, dongCounts[d]])] },
-        { name: 'sort', legend: '정렬', value: filter.sort, def: 'base', options: Object.entries(LIVE_SORTS) },
+        { name: 'sort', legend: '정렬', value: filter.sort, def: 'open', options: Object.entries(LIVE_SORTS) },
       ],
       q: searchQ,
       f: searchF,
