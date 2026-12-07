@@ -206,7 +206,9 @@ router.get('/live/:id/talk', requireLogin, async (req, res, next) => {
     const id = Number(req.params.id);
     const store = await storesDb.getStore(id).catch(() => null);
     if (!store) return res.status(404).json({ ok: false });
-    const talk = withStats(await storesDb.choiceTalk(id).catch(() => []), store);
+    // 실시간 글은 지금은 하이퍼블릭 가게만 (가게 상세와 같게)
+    const live = store.category === '하이퍼블릭';
+    const talk = live ? withStats(await storesDb.choiceTalk(id).catch(() => []), store) : [];
     const after = Number(req.query.after) || 0;
     const idx = after ? talk.findIndex((m) => m.id === after) : -1;
     const reset = idx < 0;
@@ -265,7 +267,9 @@ router.get('/live/:id', requireLogin, async (req, res, next) => {
     const nowTime = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(kst.getUTCMinutes()).padStart(2, '0')}`;
     const today = `${kst.getUTCFullYear()}. ${kst.getUTCMonth() + 1}. ${kst.getUTCDate()}. ${'일월화수목금토'[kst.getUTCDay()]}`;
     // 초이스톡: 가게가 올린 초이스 글을 날짜별로 묶음 → [{ label: '2026년 12월 6일(일)', msgs }]
-    const talk = withStats(await storesDb.choiceTalk(id).catch(() => []), store);
+    // 실시간(초이스 글)·도우미 탭은 지금은 하이퍼블릭 가게만. 나머지는 가게정보만
+    const live = store.category === '하이퍼블릭';
+    const talk = live ? withStats(await storesDb.choiceTalk(id).catch(() => []), store) : [];
     const talkDays = [];
     for (const m of talk) {
       let g = talkDays[talkDays.length - 1];
@@ -276,10 +280,11 @@ router.get('/live/:id', requireLogin, async (req, res, next) => {
       g.msgs.push(m);
     }
     // 탭: ?tab=info|talk, 없으면 초이스 글이 있을 때 초이스톡
-    const tab = req.query.tab === 'info' || req.query.tab === 'talk' ? req.query.tab : talk.length ? 'talk' : 'info';
+    const tab = !live ? 'info' : ['info', 'talk', 'help'].includes(req.query.tab) ? req.query.tab : talk.length ? 'talk' : 'info';
     // 검색 기간은 히스토리에 남아 있는 가장 예전 날짜부터 (오래된 글은 DB 에서 지워짐)
-    const talkMin = await storesDb.talkOldestDay(id).catch(() => '');
+    const talkMin = live ? await storesDb.talkOldestDay(id).catch(() => '') : '';
     res.render('store', {
+      live,
       talkDays,
       talkMin,
       tab,

@@ -14,6 +14,7 @@
     <h1 class="chat-title"><span class="chat-cat">[<%= place %>]</span> <%= store.name %></h1>
     <p class="chat-sub"><%= store.category %> · <span class="open-dot<%= store.isOpen ? ' on' : '' %>" aria-hidden="true"></span><%= openLabel %></p>
   </div>
+<% if (live) { /* 실시간·도우미는 하이퍼블릭만 */ %>
   <%# 검색을 누르면 제목 줄이 검색 입력칸으로 바뀜 (X 로 원래대로). 입력칸은 아래 form 에 묶임 (form="talk-search") %>
   <div class="chat-search-row chat-bar-search" data-talk-search-bar hidden>
     <div class="chat-search-box">
@@ -34,8 +35,10 @@
   <button type="button" class="icon-btn" aria-label="초이스 글 검색" title="초이스 글 검색" aria-expanded="false" aria-controls="talk-search" data-talk-search-toggle data-bar-main>
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
   </button>
+<% } %>
 </header>
 
+<% if (live) { /* 실시간·도우미는 하이퍼블릭만 */ %>
 <%# 초이스 글 검색 (카톡 대화 검색처럼): 키워드 + 기간 → 대화 안에서 찾은 글로 스크롤, ▲▼ 로 이전·다음 찾은 글
     public/js/store.js 가 GET /live/:id/talk/search 로 찾은 글 id 를 받고, 화면보다 예전 글은 /talk/older 로 이어 붙임 %>
 <form class="chat-search" id="talk-search" role="search" data-talk-search novalidate hidden>
@@ -49,10 +52,13 @@
 <%# 탭: 실시간(가게가 올린 초이스 글) / 가게정보(영업·위치). public/js/store.js 가 화면 이동 없이 바꿈 %>
 <nav class="chat-tabs" role="tablist" aria-label="가게 화면">
   <a href="?tab=talk" class="chat-tab<%= tab === 'talk' ? ' on' : '' %>" role="tab" id="tab-talk" aria-controls="panel-talk" aria-selected="<%= tab === 'talk' %>" data-store-tab="talk"><span class="rec-dot" aria-hidden="true"></span>실시간</a>
+  <a href="?tab=help" class="chat-tab<%= tab === 'help' ? ' on' : '' %>" role="tab" id="tab-help" aria-controls="panel-help" aria-selected="<%= tab === 'help' %>" data-store-tab="help">도우미</a>
   <a href="?tab=info" class="chat-tab<%= tab === 'info' ? ' on' : '' %>" role="tab" id="tab-info" aria-controls="panel-info" aria-selected="<%= tab === 'info' %>" data-store-tab="info">가게정보</a>
 </nav>
+<% } %>
 </div>
 
+<% if (live) { /* 실시간·도우미는 하이퍼블릭만 */ %>
 <section class="chat-room chat-talk" id="panel-talk" role="tabpanel" aria-labelledby="tab-talk" data-store-panel="talk"<%= tab === 'talk' ? '' : ' hidden' %>>
   <%# 새 글은 public/js/store.js 가 주기적으로 받아 아래 template 으로 덧붙임 %>
   <%# 맨 위까지 읽으면 예전 글을 더 불러오는 동안 도는 표시 %>
@@ -93,7 +99,27 @@
     <span class="chat-new-text">새 메세지가 도착했습니다</span>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
   </button>
+  <%# 위로 올려 보고 있을 때 오른쪽 아래에 뜨는 맨 아래로 가기 버튼 %>
+  <button type="button" class="chat-down" data-talk-down aria-label="맨 아래로 이동" hidden>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>
+  </button>
 </section>
+
+<%# 도우미: 가장 최근 초이스 글의 방 목록(맞출방 + ㄴ.ㄱ 날개)을 돌 순서대로 정리. 봤는지 체크(PASS) + START 로 반티·완티 계산
+    public/js/store-helper.js 가 실시간 탭의 최근 글을 읽어 그림. 체크·시작 시간은 이 기기에만 저장 %>
+<section class="chat-room hp" id="panel-help" role="tabpanel" aria-labelledby="tab-help" data-store-panel="help"<%= tab === 'help' ? '' : ' hidden' %>>
+  <div class="hp-head">
+    <p class="hp-src" data-help-src></p>
+    <button type="button" class="hp-reset" data-help-reset>PASS 초기화</button>
+  </div>
+  <%# START 누른 방: 방 목록과 따로 시간을 잼 %>
+  <div class="hp-timers" data-help-timers hidden></div>
+  <p class="chat-empty" data-help-empty hidden>돌 방이 적힌 초이스 글이 아직 없어요.</p>
+  <ol class="hp-list" data-help-list></ol>
+  <%# 오른쪽 아래: 현황판 팝업 열고 닫기 %>
+  <button type="button" class="hp-total" data-help-total>총 0개</button>
+</section>
+<% } %>
 
 <section class="chat-room" id="panel-info" role="tabpanel" aria-labelledby="tab-info" data-store-panel="info"<%= tab === 'info' ? '' : ' hidden' %>>
   <p class="chat-date"><span><%= today %></span></p>
@@ -141,6 +167,9 @@
   </article>
 </section>
 <script src="/js/store.js?v=<%= assetV %>" defer></script>
+<% if (live) { /* 실시간·도우미는 하이퍼블릭만 */ %>
+<script src="/js/store-helper.js?v=<%= assetV %>" defer></script>
+<% } %>
 <% if (kakaoKey) { %>
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=<%= encodeURIComponent(kakaoKey) %>&libraries=services&autoload=false" defer></script>
 <script src="/js/store-map.js?v=<%= assetV %>" defer></script>

@@ -17,7 +17,8 @@
       t.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     panels.forEach(function (p) { p.hidden = p.getAttribute('data-store-panel') !== key; });
-    if (key === 'talk' && typeof fillSeps === 'function') fillSeps(); // 숨어 있을 땐 폭을 못 재서 보일 때 맞춤
+    if (key === 'talk' && typeof fillSeps === 'function') fillSeps();
+    if (typeof syncDown === 'function') setTimeout(syncDown, 0); // 숨어 있을 땐 폭을 못 재서 보일 때 맞춤
     if (!user) return;
     var u = new URL(location.href);
     u.searchParams.set('tab', key);
@@ -38,7 +39,8 @@
 
   // 처음 열 때 초이스톡이면 최근 글(맨 아래)부터. 뒤로가기로 돌아와 스크롤 위치가 있으면 그대로
   var talk = document.querySelector('[data-store-panel="talk"]');
-  if (talk && !talk.hidden && window.scrollY < 10) toBottom();
+  var stickStart = !!(talk && !talk.hidden && window.scrollY < 10);
+  if (stickStart) toBottom();
   if (!talk) return;
 
   // ── 새 초이스 글 주기적으로 확인 (GET /live/:id/talk?after=마지막 글 id) ──
@@ -192,6 +194,7 @@
         if (!r.msgs.length || r.reset) return;
         if (follow) pushUp(oldHeight);
         else if (!talk.hidden && newBtn) newBtn.hidden = false;
+        syncDown();
       })
       .catch(function () { /* 네트워크 오류는 다음 차례에 다시 */ })
       .then(function () { busy = false; });
@@ -204,6 +207,33 @@
   if (newBtn) {
     window.page.on(newBtn, 'click', function () { newBtn.hidden = true; smoothBottom(); });
     window.page.on(window, 'scroll', function () { if (!newBtn.hidden && nearBottom()) newBtn.hidden = true; }, { passive: true });
+  }
+
+  // ── 오른쪽 아래 '맨 아래로' 버튼: 위로 올려 보고 있을 때만 (새 메세지 버튼이 떠 있으면 그쪽이 대신) ──
+  var downBtn = talk.querySelector('[data-talk-down]');
+  var syncDown = function () {
+    if (!downBtn) return;
+    var want = !talk.hidden && !nearBottom() && (!newBtn || newBtn.hidden);
+    if (downBtn.hidden === want) downBtn.hidden = !want;
+  };
+  if (downBtn) {
+    window.page.on(downBtn, 'click', function () { downBtn.hidden = true; if (newBtn) newBtn.hidden = true; smoothBottom(); });
+    window.page.on(window, 'scroll', syncDown, { passive: true });
+    window.page.on(window, 'resize', syncDown);
+  }
+
+  // ── 처음 들어오면 맨 아래 글이 보이게: 글꼴·구분선 등으로 높이가 늦게 바뀌어도 잠깐 동안 맨 아래 유지 ──
+  //   직접 스크롤·터치하면 바로 멈춤
+  if (stickStart) {
+    var stick = true;
+    var ro = window.ResizeObserver ? new ResizeObserver(function () { if (stick) toBottom(); }) : null;
+    var stopStick = function () { if (!stick) return; stick = false; if (ro) ro.disconnect(); };
+    if (ro) ro.observe(talk);
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (ev) { window.page.on(window, ev, stopStick, { passive: true }); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (stick && talk.isConnected) toBottom(); });
+    var stickTimer = setTimeout(stopStick, 2500);
+    window.page.cleanup(function () { clearTimeout(stickTimer); stopStick(); });
+    toBottom();
   }
   // 예전 글을 위에 이어 붙임 (보고 있던 자리는 그대로 유지)
   var prependMsgs = function (msgs) {
