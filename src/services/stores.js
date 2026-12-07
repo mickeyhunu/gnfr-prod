@@ -151,6 +151,8 @@ function toStore(row) {
     newAddress,
     stats, // 주소 대신 보일 [이름, 값] 묶음 (하이퍼블릭 맞출방·맞출인원·날개방, 쩜오·텐카페·텐프로·일프로 엔트리) 또는 null
     line: lineOf(stats, category, address, newAddress), // 카드의 주소 줄 글
+    // INFO_CHOICE 의 지금 숫자 (초이스톡 마지막 글 아래에 붙임). 줄이 없으면 null
+    choice: row.choiceNo == null ? null : { matchRoom: num(row.matchRoom), matchPerson: num(row.matchPerson), wingRoom: num(row.wingRoom) },
     roomCount: Number.isFinite(rooms) ? rooms : null,
     emoji: text(row.storeEmoji),
     is24h: Number(row.is24h) === 1,
@@ -173,10 +175,126 @@ async function getStore(id) {
   return rows[0] ? toStore(rows[0]) : null;
 }
 
+// 초이스톡: 가게가 채팅방에 올린 초이스 글 기록 (LIVE_CHOICE_HISTORY, 오래된 것 → 최근 순)
+//   기록이 없으면 INFO_CHOICE 의 마지막 글 하나. 시각은 DB 에 한국 시간 그대로 들어 있어 글자로 받음
+//   → [{ id, msg, day: '2026-12-06', time: '오후 8:55' }]
+const TALK_LIMIT = 150;
+// 글마다 그 글을 올린 때의 빈방·웨이팅: LIVE_ROOM_HISTORY(30초마다 찍힘)에서 그 글 시각 직전 기록
+//   글들의 시간 범위만 한 번에 읽어(+ 범위 바로 앞 기록 하나) 코드에서 짝지음 (글마다 DB 를 찾으면 느림)
+//   room.ago: 가게가 빈방 현황을 올린 지 몇 분 지났는지 (그 글 시각 기준)
+const AT = (col) => `DATE_FORMAT(${col}, '%Y-%m-%d %H:%i:%s')`;
+const wallMs = (s) => Date.parse(String(s).replace(' ', 'T') + 'Z'); // DB 의 한국 시각 글자 → 비교용 숫자
+async function attachRooms(id, rows) {
+  const ats = rows.map((r) => r.at).filter(Boolean).sort();
+  if (!ats.length) return rows;
+  const cols = `${AT('updatedAt')} AS at, roomInfo, waitInfo, ${AT('sourceUpdatedAt')} AS src`;
+  const [snaps] = await getPool().query(
+    `(SELECT ${cols} FROM LIVE_ROOM_HISTORY WHERE storeNo = ? AND updatedAt < ? ORDER BY updatedAt DESC LIMIT 1)
+     UNION ALL
+     (SELECT ${cols} FROM LIVE_ROOM_HISTORY WHERE storeNo = ? AND updatedAt >= ? AND updatedAt <= ? ORDER BY updatedAt)`,
+    [id, ats[0], id, ats[0], ats[ats.length - 1]],
+  );
+  snaps.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+  const order = rows.map((r, i) => i).filter((i) => rows[i].at).sort((x, y) => (rows[x].at < rows[y].at ? -1 : rows[x].at > rows[y].at ? 1 : 0));
+  let j = -1;
+  for (const i of order) {
+    while (j + 1 < snaps.length && snaps[j + 1].at <= rows[i].at) j++;
+    const sn = snaps[j];
+    if (!sn) continue;
+    rows[i].roomInfo = sn.roomInfo;
+    rows[i].waitInfo = sn.waitInfo;
+    rows[i].roomAgo = sn.src ? Math.floor((wallMs(rows[i].at) - wallMs(sn.src)) / 60000) : null;
+  }
+  return rows;
+}
+const ampm = (hhmm) => {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m).padStart(2, '0')}`;
+};
+async function choiceTalk(id, limit = TALK_LIMIT) {
+  if (!isReady() || !Number.isInteger(id) || id <= 0) return [];
+  const cols = "choiceMsg AS msg, matchRoom, matchPerson, wingRoom, DATE_FORMAT(createdAt, '%Y-%m-%d') AS day, DATE_FORMAT(createdAt, '%H:%i') AS hm";
+  let [rows] = await getPool().query(
+    `SELECT id, ${cols}, ${AT('createdAt')} AS at FROM LIVE_CHOICE_HISTORY WHERE storeNo = ? AND createdAt IS NOT NULL ORDER BY createdAt DESC, id DESC LIMIT ?`,
+    [id, limit],
+  );
+  if (!rows.length) [rows] = await getPool().query(`SELECT storeNo AS id, ${cols} FROM INFO_CHOICE WHERE storeNo = ? AND createdAt IS NOT NULL`, [id]);
+  else await attachRooms(id, rows).catch((e) => console.error('[챗봇 DB] 빈방 기록을 못 읽었어요:', e.code || e.message));
+  return rows.reverse().map(toTalk).filter((r) => r.msg);
+}
+function toTalk(r) {
+  return {
+    id: Number(r.id),
+    msg: String(r.msg || '').replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, ''),
+    // 그 글을 올렸을 때의 맞출방·맞출인원·날개방 (예전 기록은 비어 있음 → null)
+    choice: r.matchRoom == null ? null : { matchRoom: num(r.matchRoom), matchPerson: num(r.matchPerson), wingRoom: num(r.wingRoom) },
+    // 그 글을 올렸을 때의 빈방(999 = 여유)·웨이팅, 빈방 현황이 올라온 지 몇 분 (기록이 없으면 null)
+    room: r.roomInfo == null ? null : { empty: num(r.roomInfo), wait: num(r.waitInfo), ago: r.roomAgo == null ? null : Math.max(0, Number(r.roomAgo)) },
+    day: r.day,
+    time: ampm(r.hm),
+  };
+}
+
+// 초이스톡 검색 (카톡 대화 검색처럼): 글 내용 키워드(q) + 기간(from~to, 'YYYY-MM-DD', 한국 날짜)
+//   한 번에 글 SCAN_SIZE(500)개씩만 검사: before(그 id 미만, 없으면 가장 최근)부터 예전 쪽으로 500개를 보고 그중 맞는 글 id
+//   글 자체는 화면에 있거나 talkRange 로 더 불러옴   (같은 가게 안에서 id 는 시간 순으로 커짐)
+//   → { ids: [id, ...] (오래된 것 → 최근 순), next: 다음에 이어 검사할 before (끝까지 봤으면 null) }
+const SCAN_SIZE = 500;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+async function searchTalk(id, { q = '', from = '', to = '', before = 0 } = {}) {
+  if (!isReady() || !Number.isInteger(id) || id <= 0) return { ids: [], next: null };
+  const where = ['storeNo = ?', 'createdAt IS NOT NULL'];
+  const args = [id];
+  if (DAY_RE.test(from)) { where.push('createdAt >= ?'); args.push(from + ' 00:00:00'); }
+  if (DAY_RE.test(to)) { where.push('createdAt < DATE_ADD(?, INTERVAL 1 DAY)'); args.push(to); }
+  if (Number.isInteger(before) && before > 0) { where.push('id < ?'); args.push(before); }
+  // 띄어 쓴 낱말은 모두 들어 있는 글
+  const words = String(q).trim().split(/\s+/).filter(Boolean).slice(0, 5);
+  const hit = words.length ? words.map(() => "choiceMsg LIKE ? ESCAPE '\\\\'").join(' AND ') : '1';
+  const hitArgs = words.map((w) => '%' + w.replace(/[\\%_]/g, (c) => '\\' + c) + '%');
+  const [rows] = await getPool().query(
+    `SELECT id, (${hit}) AS hit FROM LIVE_CHOICE_HISTORY WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`,
+    [...hitArgs, ...args, SCAN_SIZE + 1],
+  );
+  const scanned = rows.slice(0, SCAN_SIZE);
+  return {
+    ids: scanned.filter((r) => Number(r.hit)).map((r) => Number(r.id)).reverse(),
+    next: rows.length > SCAN_SIZE ? Number(scanned[scanned.length - 1].id) : null,
+  };
+}
+
+// 초이스톡 이전 글 이어서 불러오기: fromId 이상 ~ beforeId 미만, beforeId 바로 앞부터 최대 limit(기본·최대 RANGE_LIMIT) 개
+//   → { msgs: choiceTalk 와 같은 모양, more: fromId 까지 아직 남았으면 true (다시 부르면 이어짐) }
+const RANGE_LIMIT = 500;
+async function talkRange(id, fromId, beforeId, limit = RANGE_LIMIT) {
+  limit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, RANGE_LIMIT) : RANGE_LIMIT;
+  if (!isReady() || ![id, fromId, beforeId].every((n) => Number.isInteger(n) && n > 0)) return { msgs: [], more: false };
+  let [rows] = await getPool().query(
+    `SELECT id, choiceMsg AS msg, matchRoom, matchPerson, wingRoom, DATE_FORMAT(createdAt, '%Y-%m-%d') AS day, DATE_FORMAT(createdAt, '%H:%i') AS hm, ${AT('createdAt')} AS at
+     FROM LIVE_CHOICE_HISTORY WHERE storeNo = ? AND createdAt IS NOT NULL AND id >= ? AND id < ? ORDER BY id DESC LIMIT ?`,
+    [id, fromId, beforeId, limit + 1],
+  );
+  const more = rows.length > limit;
+  rows = rows.slice(0, limit);
+  await attachRooms(id, rows).catch((e) => console.error('[챗봇 DB] 빈방 기록을 못 읽었어요:', e.code || e.message));
+  return { msgs: rows.reverse().map(toTalk).filter((r) => r.msg), more };
+}
+
+// 초이스톡 히스토리에 남아 있는 가장 예전 날짜 ('YYYY-MM-DD', 없으면 '')
+//   오래된 히스토리는 DB 에서 주기적으로 지워지므로 검색 기간은 이 날짜부터 고를 수 있게 함
+async function talkOldestDay(id) {
+  if (!isReady() || !Number.isInteger(id) || id <= 0) return '';
+  const [rows] = await getPool().query(
+    `SELECT DATE_FORMAT(createdAt, '%Y-%m-%d') AS day FROM LIVE_CHOICE_HISTORY WHERE storeNo = ? AND createdAt IS NOT NULL ORDER BY id ASC LIMIT 1`,
+    [id],
+  );
+  return rows.length ? rows[0].day : '';
+}
+
 async function countStores() {
   if (!isReady()) return 0;
   const [rows] = await getPool().query(`SELECT COUNT(*) AS n FROM INFO_STORE s WHERE ${WHERE}`, [REGION]);
   return Number(rows[0].n);
 }
 
-module.exports = { INFO_NONE, mapQueries, openNow, isReady, listStores, getStore, countStores };
+module.exports = { INFO_NONE, mapQueries, openNow, isReady, listStores, getStore, choiceTalk, searchTalk, talkRange, talkOldestDay, countStores };

@@ -165,6 +165,91 @@ router.post('/live/favorite', requireLogin, async (req, res, next) => {
   }
 });
 
+// 초이스톡 날짜 줄: '2026-12-06' → '2026년 12월 6일(일)'
+function talkDayLabel(day) {
+  const [y, mo, d] = day.split('-').map(Number);
+  return `${y}년 ${mo}월 ${d}일(${'일월화수목금토'[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]})`;
+}
+// 마지막(지금) 글 아래 숫자 줄: 맞출방 / 맞출인원 / 날개방(0이 아닐 때만)
+function choiceLineOf(c) {
+  if (!c) return '';
+  return ['맞출방 ' + c.matchRoom, '맞출인원 ' + c.matchPerson].concat(c.wingRoom !== 0 ? ['날개방 ' + c.wingRoom] : []).join(' / ');
+}
+
+// 빈방 줄: '빈방 : 6 / 웨이팅 : 2 (5분전)' (999 = 여유, 웨이팅 0이면 빈방만). ago 는 그 글 시각 기준
+function agoText(min) {
+  if (min == null) return '';
+  if (min < 1) return ' (방금)';
+  if (min < 60) return ` (${min}분전)`;
+  if (min < 1440) return ` (${Math.floor(min / 60)}시간전)`;
+  return ` (${Math.floor(min / 1440)}일전)`;
+}
+function roomLineOf(r) {
+  if (!r) return '';
+  return '빈방 : ' + (r.empty === 999 ? '여유' : r.empty) + (r.wait ? ' / 웨이팅 : ' + r.wait : '') + agoText(r.ago);
+}
+// 글 아래 숫자 줄들: [맞출방 줄, 빈방 줄] (없는 줄은 빠짐)
+//   말풍선에서 줄마다 위에 ➖ 구분선이 붙음 (구분선 길이는 public/js/store.js 가 말풍선 폭에 맞춤)
+function statsOf(choice, room) {
+  return [choiceLineOf(choice), roomLineOf(room)].filter(Boolean);
+}
+// 글마다 그 글의 숫자 줄(m.stats). 마지막 글에 숫자가 없으면 INFO_CHOICE 의 지금 숫자로
+function withStats(talk, store) {
+  return talk.map((m, i) => ({ ...m, stats: statsOf(m.choice || (i === talk.length - 1 ? store.choice : null), m.room) }));
+}
+
+// ── 초이스톡 새 글 확인 (public/js/store.js 가 주기적으로 부름, JSON) ──
+//   ?after=<화면의 마지막 글 id> → 그 뒤 글만. 마지막 글이 목록에 없으면(지워짐 등) reset 으로 전부
+router.get('/live/:id/talk', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const store = await storesDb.getStore(id).catch(() => null);
+    if (!store) return res.status(404).json({ ok: false });
+    const talk = withStats(await storesDb.choiceTalk(id).catch(() => []), store);
+    const after = Number(req.query.after) || 0;
+    const idx = after ? talk.findIndex((m) => m.id === after) : -1;
+    const reset = idx < 0;
+    const msgs = (reset ? talk : talk.slice(idx + 1)).map((m) => ({ id: m.id, msg: m.msg, stats: m.stats, day: m.day, time: m.time, label: talkDayLabel(m.day) }));
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, reset, msgs, count: talk.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── 초이스톡 검색 (상단 돋보기, JSON): ?q=키워드&from=YYYY-MM-DD&to=YYYY-MM-DD&before=id ──
+//   글 500개씩 검사 → { ids: 그중 맞는 글, next: 다음 500개를 볼 때 넘길 before (끝이면 null) }
+router.get('/live/:id/talk/search', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const q = String(req.query.q || '').slice(0, 50);
+    let from = String(req.query.from || '');
+    let to = String(req.query.to || '');
+    if (from && to && from > to) [from, to] = [to, from];
+    if (!q.trim() && !from && !to) return res.status(400).json({ ok: false, message: '검색어나 기간을 넣어 주세요.' });
+    const before = Number(req.query.before) || 0; // 이어서 검사할 때: 지난번에 본 가장 예전 글 id
+    const r = await storesDb.searchTalk(id, { q, from, to, before }).catch(() => null);
+    if (!r) return res.status(500).json({ ok: false, message: '잠시 후 다시 시도해 주세요.' });
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, ids: r.ids, next: r.next });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── 초이스톡 이전 글 (JSON): ?from=찾는 글 id(맨 위까지 읽어 더 불러올 땐 1)&before=화면의 첫 글 id[&limit=개수] ──
+router.get('/live/:id/talk/older', requireLogin, async (req, res, next) => {
+  try {
+    const r = await storesDb.talkRange(Number(req.params.id), Number(req.query.from), Number(req.query.before), Number(req.query.limit) || undefined).catch(() => null);
+    if (!r) return res.status(500).json({ ok: false });
+    const msgs = r.msgs.map((m) => ({ id: m.id, msg: m.msg, stats: statsOf(m.choice, m.room), day: m.day, time: m.time, label: talkDayLabel(m.day) }));
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, msgs, more: r.more });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/live/:id', requireLogin, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
@@ -178,7 +263,25 @@ router.get('/live/:id', requireLogin, async (req, res, next) => {
     const h = kst.getUTCHours();
     const nowTime = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(kst.getUTCMinutes()).padStart(2, '0')}`;
     const today = `${kst.getUTCFullYear()}. ${kst.getUTCMonth() + 1}. ${kst.getUTCDate()}. ${'일월화수목금토'[kst.getUTCDay()]}`;
+    // 초이스톡: 가게가 올린 초이스 글을 날짜별로 묶음 → [{ label: '2026년 12월 6일(일)', msgs }]
+    const talk = withStats(await storesDb.choiceTalk(id).catch(() => []), store);
+    const talkDays = [];
+    for (const m of talk) {
+      let g = talkDays[talkDays.length - 1];
+      if (!g || g.day !== m.day) {
+        g = { day: m.day, label: talkDayLabel(m.day), msgs: [] };
+        talkDays.push(g);
+      }
+      g.msgs.push(m);
+    }
+    // 탭: ?tab=info|talk, 없으면 초이스 글이 있을 때 초이스톡
+    const tab = req.query.tab === 'info' || req.query.tab === 'talk' ? req.query.tab : talk.length ? 'talk' : 'info';
+    // 검색 기간은 히스토리에 남아 있는 가장 예전 날짜부터 (오래된 글은 DB 에서 지워짐)
+    const talkMin = await storesDb.talkOldestDay(id).catch(() => '');
     res.render('store', {
+      talkDays,
+      talkMin,
+      tab,
       title: store.name,
       // 위쪽 로고 줄·아래 메뉴 바 없이 채팅방 화면만
       bodyClass: 'chat-dark',
