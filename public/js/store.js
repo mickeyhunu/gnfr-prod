@@ -41,7 +41,7 @@
   var talk = document.querySelector('[data-store-panel="talk"]');
   var stickStart = !!(talk && !talk.hidden && window.scrollY < 10);
   if (stickStart) toBottom();
-  if (!talk) return;
+  if (!talk || talk.hasAttribute('data-locked')) return; // 잠김(게시글·댓글 조건 전)이면 글 확인 안 함
 
   // ── 새 초이스 글 주기적으로 확인 (GET /live/:id/talk?after=마지막 글 id) ──
   //   화면을 보고 있을 때만 15초마다. 새 글은 그 글의 숫자 줄(맞출방…)과 함께 아래에 덧붙임

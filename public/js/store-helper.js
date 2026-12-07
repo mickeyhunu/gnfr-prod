@@ -36,6 +36,13 @@
   // ── 글 → 방 목록 ──
   // 방 줄: "116 하대표 ㅃ1 …", "V3 주영 …", "112장기 1ㅃ …", 날개는 "1.09 김.강우", "11.2 하.준"
   var ROOM_RE = /^([A-Za-z]\d{1,3}|\d[\d.]*\d)\s*([^\d\s.].*)$/;
+  // 구좌명이 숫자인 방: "122 1004 ㅃ1 탄이", "126 1001ㅃ1 탄이" (방번호 뒤 띄우고 숫자 구좌명)
+  //   "127 1003 현욱" (인원 없이 담당자)도 구좌명 1003
+  var ROOM_NUM_RE = /^([A-Za-z]\d{1,3}|\d{3})\s+(\d{2,})(?!\d)(?:\s*([ㄱ-ㅎ\d].*)|\s+(\S.*))$/;
+  var roomNum = function (line) {
+    var n = ROOM_NUM_RE.exec(line);
+    return n ? [n[0], n[1], n[2] + ' ' + (n[3] || n[4])] : null;
+  };
   var HANGUL_KEEP = /[^ㄱ-ㅎ가-힣A-Za-z0-9]/g;
   // 구분선 이름: 꾸밈(이모지·➖·✅)을 빼고 "출.근.자" → "출근자", "순 . 번" → "순번" ("S.C", "1.2층" 은 그대로)
   var labelOf = function (line) {
@@ -59,9 +66,9 @@
     String(text || '').split(/\r?\n/).forEach(function (raw) {
       var line = raw.replace(/\u00a0/g, ' ').trim();
       if (!line) return;
-      var m = line.indexOf(' ㅡ ') < 0 && ROOM_RE.exec(line);
+      var m = line.indexOf(' ㅡ ') < 0 && (ROOM_RE.exec(line) || roomNum(line));
       var digits = m ? m[1].replace(/\D/g, '') : '';
-      if (m && !(digits.length >= 3 || /^[A-Za-z]/.test(m[1]))) m = null; // "12월 …" 같은 줄은 방이 아님
+      if (m && !((digits.length >= 3 && digits.length <= 4) || /^[A-Za-z]/.test(m[1]))) m = null; // "12월 …" · "1271002 …" 같은 줄은 방이 아님
       if (!m) {
         var head = line.replace(HANGUL_KEEP, '');
         if (head === 'ㄴㄱ' || head === '날개') { mode = 'wing'; labels = []; bareSep = false; }
@@ -73,16 +80,20 @@
       }
       if (mode === 'skip') return;
       var toks = spaced(m[2]).split(/\s+/);
-      var row = { room: mode === 'wing' ? digits : m[1].replace(/\./g, ''), name: toks[0].replace(/\./g, ''), count: null, wing: mode === 'wing', dc: false, abec: false, ppp: false, wait: false, sep: null };
+      var row = { room: mode === 'wing' ? digits : m[1].replace(/\./g, ''), name: toks[0].replace(/\./g, ''), count: null, wing: mode === 'wing', dc: false, abec: false, ppp: false, wait: false, pre: false, sep: null };
       toks.slice(1).forEach(function (t) {
         var n = t.replace(/\.+$/, '');
+        // s · ss · sss = 선불방: 따로 쓴 "ss", 담당자에 붙은 "청성s" · "도균sss" · "태명as"
+        if (/^s{1,3}$/i.test(n)) { row.pre = true; return; }
+        if (/[가-힣ㄱ-ㅎ]a?s{1,3}$/i.test(n)) { row.pre = true; n = n.replace(/s+$/i, ''); }
         if (row.count == null && n.indexOf('.') < 0 && /^[ㄱ-ㅎa-z]*\d+[ㄱ-ㅎ명]*$/i.test(n)) {
           row.count = parseInt(n.replace(/\D/g, ''), 10);
           if (/a/i.test(n)) row.abec = true; // a5 = 아베크 5명
         }
         else if (n === 'ㄷㅊ') row.dc = true;
         else if (n === 'ㄷㄱ') row.wait = true;
-        else if (/^p+$/i.test(n)) row.ppp = true;
+        else if (/^p+(\d.*)?$/i.test(n)) row.ppp = true; // "pp", "pp10:34"
+        else if (/^a$/i.test(n)) row.abec = true; // "청성 a"
         else if (/^[가-힣]+a$/i.test(n)) row.abec = true;
       });
       if (!row.wing) {
@@ -324,6 +335,11 @@
       });
       timersEl.appendChild(form);
     }
+    // 현재방: 재는 방이 없어도 제목과 빈 칸을 늘 두어 현황판 모양이 흔들리지 않게
+    var curHead = mk('div', 'hp-hist-head');
+    curHead.appendChild(mk('span', null, '현재방'));
+    timersEl.appendChild(curHead);
+    if (!mine().length) timersEl.appendChild(mk('div', 'hp-tm hp-tm-none', '재는 방이 없어요. 방 카드의 START 를 누르면 여기서 시간을 재요.'));
     mine().sort(function (a, b) { return a.start - b.start; }).forEach(function (t) {
       var card = mk('div', 'hp-tm');
       card.setAttribute('data-tm-id', t.id);
@@ -433,7 +449,6 @@
         timersEl.appendChild(mk('p', 'hp-hist-won-sum', parts + (many ? ' = ' + won(r1(tot + jmTot - fee)) : '원') + (known < done.length ? ' (티씨 없는 방 빼고)' : '')));
       }
     }
-    if (!mine().length && !done.length) timersEl.appendChild(mk('p', 'hp-tm-empty', '방 카드의 START 를 누르면 여기서 시간을 재고, 종료한 방이 차례로 쌓여요.'));
   };
   // 끝난 방 고치기: 방번호·구좌명은 입력을 마치면(엔터·바깥 누름), 개수는 고르자마자 저장
   window.page.on(timersEl, 'change', function (e) {
@@ -532,7 +547,15 @@
     Array.prototype.forEach.call(listEl.querySelectorAll('.hp-item'), paintRow);
   });
 
+  // 대기가 풀린 방 '대기품', 목록에서 빠진 방 '순삭' 마크는 FADE_MS 동안 보이다 서서히 사라짐
+  var FADE_MS = 4000;
+  var fadeMark = function (cls, text, at) {
+    var el = mk('span', 'hp-wm ' + cls, text);
+    el.style.animationDelay = -(Date.now() - at) + 'ms'; // 다시 그려도 이어서 사라지게
+    return el;
+  };
   var paintRow = function (li) {
+    if (!li.hasAttribute('data-i')) return; // 순삭 카드
     var row = cur[li.getAttribute('data-i')];
     var st = state[row.key] || {};
     li.classList.toggle('is-pass', !!st.pass);
@@ -542,6 +565,7 @@
     if (st.pass) marks.appendChild(mk('span', 'hp-wm is-pass', 'PASS'));
     if (row.ppp) marks.appendChild(mk('span', 'hp-wm is-ppp', 'PPP'));
     if (row.wait) marks.appendChild(mk('span', 'hp-wm is-wait', '대기중'));
+    else if (row.freed && Date.now() - row.freed < FADE_MS) marks.appendChild(fadeMark('is-freed', '대기품', row.freed));
     var on = !!timerOf(row.key);
     var btn = li.querySelector('.hp-start');
     btn.textContent = on ? '재는 중' : 'START';
@@ -552,12 +576,28 @@
   var render = function () {
     var got = latest();
     var rows = got ? got.rows : [];
-    var sig = (got ? got.id : '') + ':' + rows.map(function (r) { return r.key; }).join(',');
+    var sig = (got ? got.id : '') + ':' + rows.map(function (r) { return r.key + (r.wait ? '~' : ''); }).join(',');
     if (sig === curId) return;
     // 바로 전 목록에 없던 방은 잠깐 반짝여서 새로 생긴 걸 알림 (처음 그릴 때는 안 함)
     var before = {};
-    cur.forEach(function (r) { before[r.key] = true; });
+    cur.forEach(function (r) { before[r.key] = r; });
     var first = curId === null;
+    var now = Date.now();
+    var nowKeys = {};
+    rows.forEach(function (r) {
+      nowKeys[r.key] = true;
+      var b = before[r.key];
+      if (!first && b && !r.wait && (b.wait || (b.freed && now - b.freed < FADE_MS))) r.freed = b.wait ? now : b.freed; // 대기 풀림
+    });
+    // 빠진 방: 바로 앞에 있던 (남은) 방 뒤에 '순삭' 카드로 잠깐 남김
+    if (!first) {
+      var lastKept = '';
+      cur.forEach(function (r) {
+        if (nowKeys[r.key]) { lastKept = r.key; return; }
+        if (!gone.some(function (g) { return g.row.key === r.key; })) gone.push({ row: r, at: now, after: lastKept });
+      });
+    }
+    gone = gone.filter(function (g) { return now - g.at < FADE_MS && !nowKeys[g.row.key]; });
     curId = sig;
     cur = rows;
     emptyEl.hidden = rows.length > 0;
@@ -565,6 +605,10 @@
     srcEl.textContent = got ? '기준 글 · ' + got.when + ' · ' + (rows.length ? rows.length + '방' : '돌 방 없음') : '';
     resetBtn.hidden = !rows.length;
     listEl.textContent = '';
+    var ghostsAfter = function (key) {
+      gone.forEach(function (g) { if (g.after === key || (key === '' && g.after && !nowKeys[g.after])) listEl.appendChild(ghostLi(g)); });
+    };
+    ghostsAfter('');
     rows.forEach(function (row, i) {
       // 일반초이스와 날개초이스 사이 구분선
       //   글 안의 구분(S.C · 2층 · 출근자 …, 이름 없는 ㅡㅡ)도 같은 모양으로
@@ -596,6 +640,7 @@
         main.appendChild(cnt);
       }
       if (row.abec || row.dc) main.appendChild(mk('span', 'hp-box' + (row.abec ? ' is-abec' : ' is-dc'), row.abec ? '아베크' : '담당초이스'));
+      if (row.pre) main.appendChild(mk('span', 'hp-box is-pre', '선불방'));
       if (row.wing) main.appendChild(mk('span', 'hp-tag', '날개초이스'));
       top.appendChild(main);
       top.appendChild(mk('button', 'hp-start'));
@@ -605,7 +650,39 @@
       li.querySelector('.hp-marks').setAttribute('aria-hidden', 'true');
       listEl.appendChild(li);
       paintRow(li);
+      ghostsAfter(row.key);
     });
+    clearTimeout(goneTimer);
+    if (gone.length) goneTimer = setTimeout(function () { curId = ''; render(); }, FADE_MS + 100); // 다 사라지면 정리
+  };
+  // 순삭 카드: 방번호 ㅣ 구좌명 ㅣ 인원 + '순삭' 마크, 카드째 서서히 사라짐 (누를 수 없음)
+  var gone = [];
+  var goneTimer = 0;
+  window.page.cleanup(function () { clearTimeout(goneTimer); });
+  var ghostLi = function (g) {
+    var r = g.row;
+    var li = mk('li', 'hp-item hp-gone' + (r.wing ? ' is-wing' : ''));
+    li.style.animationDelay = -(Date.now() - g.at) + 'ms';
+    li.setAttribute('aria-label', r.room + 'T ' + r.name + ' 순삭');
+    var top = mk('div', 'hp-top');
+    var main = mk('p', 'hp-main');
+    main.appendChild(mk('b', 'hp-room', r.room + 'T'));
+    main.appendChild(mk('span', 'hp-bar', 'ㅣ'));
+    main.appendChild(mk('span', 'hp-name', r.name));
+    if (r.count != null) {
+      main.appendChild(mk('span', 'hp-bar', 'ㅣ'));
+      var cnt = mk('span', 'hp-cnt');
+      cnt.appendChild(mk('b', null, String(r.count)));
+      cnt.appendChild(mk('small', null, '명'));
+      main.appendChild(cnt);
+    }
+    top.appendChild(main);
+    li.appendChild(top);
+    var marks = mk('div', 'hp-marks');
+    marks.setAttribute('aria-hidden', 'true');
+    marks.appendChild(mk('span', 'hp-wm is-gone', '순삭'));
+    li.appendChild(marks);
+    return li;
   };
 
     // ── 오늘 일한 내역: 종료하면 그때 개수를 기록 (0개는 '팅'). 오른쪽 아래 '총 N개' 로 보고 고침 ──
@@ -680,6 +757,7 @@
 
   // ── 조작 ──
   var togglePass = function (li) {
+    if (!li.hasAttribute('data-i')) return; // 순삭 카드
     var k = cur[li.getAttribute('data-i')].key;
     var st = get(k);
     st.pass = !st.pass;

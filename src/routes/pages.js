@@ -199,6 +199,41 @@ function withStats(talk, store) {
   return talk.map((m, i) => ({ ...m, stats: statsOf(m.choice || (i === talk.length - 1 ? store.choice : null), m.room) }));
 }
 
+// ── 도우미 이용 조건 (실시간은 누구나, 운영자는 바로) ──
+//   잎사귀 계급 이상: 제한 없음
+//   잎사귀 미만: 매일 게시글 1개 또는 댓글 5개 (하루는 한국 시간 오전 6시에 바뀜 — 밤새 일한 건 하루로, 도우미 현황판과 같게)
+//   채우면 세션에 기억해서 주기적으로 부르는 글 확인 때마다 세지 않음 (계급은 계속, 하루 조건은 그날만)
+const LIVE_NEED = { posts: 1, comments: 5, rank: '잎사귀' };
+const liveRankLevel = () => Math.max(1, config.ranks.tiers.findIndex((t) => t.name === LIVE_NEED.rank) + 1);
+function liveDayStart(now = Date.now()) {
+  const k = new Date(now + 9 * 3600e3 - 6 * 3600e3); // 한국 시간에서 6시간 뺀 날짜 = 오늘(오전 6시 기준)
+  return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) + 6 * 3600e3 - 9 * 3600e3);
+}
+async function liveAccess(req) {
+  const u = req.user;
+  if (!u) return { ok: false, posts: 0, comments: 0 };
+  if (u.role === 'admin' || req.session.liveRank) return { ok: true, posts: 0, comments: 0 };
+  const since = liveDayStart();
+  const day = since.toISOString();
+  if (req.session.liveOk === day) return { ok: true, posts: 0, comments: 0 };
+  // 잎사귀 이상이면 매일 쓸 필요 없음
+  const info = (await getAuthorInfo([u.id]).catch(() => new Map())).get(u.id);
+  if (info && info.rank && info.rank.level >= liveRankLevel()) {
+    req.session.liveRank = true;
+    return { ok: true, posts: 0, comments: 0 };
+  }
+  const r = await db.one(
+    `SELECT (SELECT COUNT(*) FROM posts WHERE user_id = ? AND status <> 'deleted' AND created_at >= ?) AS posts,
+            (SELECT COUNT(*) FROM comments WHERE user_id = ? AND status <> 'deleted' AND created_at >= ?) AS comments`,
+    [u.id, since, u.id, since]
+  );
+  const posts = Number(r && r.posts) || 0;
+  const comments = Number(r && r.comments) || 0;
+  const ok = posts >= LIVE_NEED.posts || comments >= LIVE_NEED.comments;
+  if (ok) req.session.liveOk = day;
+  return { ok, posts, comments };
+}
+
 // ── 초이스톡 새 글 확인 (public/js/store.js 가 주기적으로 부름, JSON) ──
 //   ?after=<화면의 마지막 글 id> → 그 뒤 글만. 마지막 글이 목록에 없으면(지워짐 등) reset 으로 전부
 router.get('/live/:id/talk', requireLogin, async (req, res, next) => {
@@ -269,6 +304,9 @@ router.get('/live/:id', requireLogin, async (req, res, next) => {
     // 초이스톡: 가게가 올린 초이스 글을 날짜별로 묶음 → [{ label: '2026년 12월 6일(일)', msgs }]
     // 실시간(초이스 글)·도우미 탭은 지금은 하이퍼블릭 가게만. 나머지는 가게정보만
     const live = store.category === '하이퍼블릭';
+    // 도우미는 조건(잎사귀 이상 또는 오늘 게시글 1개·댓글 5개) 전이면 흐린 화면 + 안내 (locked). 실시간은 누구나
+    const access = live ? await liveAccess(req) : { ok: true };
+    const locked = live && !access.ok;
     const talk = live ? withStats(await storesDb.choiceTalk(id).catch(() => []), store) : [];
     const talkDays = [];
     for (const m of talk) {
@@ -285,6 +323,8 @@ router.get('/live/:id', requireLogin, async (req, res, next) => {
     const talkMin = live ? await storesDb.talkOldestDay(id).catch(() => '') : '';
     res.render('store', {
       live,
+      locked,
+      liveNeed: { ...LIVE_NEED, posts: access.posts || 0, comments: access.comments || 0, needPosts: LIVE_NEED.posts, needComments: LIVE_NEED.comments, needRank: LIVE_NEED.rank },
       talkDays,
       talkMin,
       tab,
