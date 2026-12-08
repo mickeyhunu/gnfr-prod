@@ -1,4 +1,5 @@
 <%- include('partials/head', { title }) %>
+<%- include('partials/back-bar', { back: '/me', title: '고객센터' }) %>
 <%- include('partials/support-tabs', { tab, counts }) %>
 <%
   const resultLabel = { open: '검토 중', removed: '조치 완료', kept: '검토 완료' };
@@ -6,7 +7,6 @@
   const kindName = (r) => (r.target_type === 'post' ? '글' : '댓글');
 %>
 <main class="list">
-  <p class="back-link"><a href="/me">‹ 마이페이지</a></p>
 
   <% if (!rows.length) { %>
     <p class="empty">신고한 내역이 없어요.</p>

@@ -1,0 +1,92 @@
+<%- include('partials/head', { title, bodyClass: 'white' }) %>
+<%
+  // 입력칸 아래 오류 문구 (errorField 가 그 칸일 때만)
+  const fieldErr = (name) => (error && errorField === name) ? '<p class="error field-error" id="err-' + name + '" role="alert">' + String(error).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]) + '</p>' : '';
+  const inv = (name) => (error && errorField === name) ? 'aria-invalid="true" aria-describedby="err-' + name + '"' : '';
+%>
+<%- include('partials/back-bar', { back: '/banners/mine', title: '배너 광고 신청' }) %>
+
+<main class="ad-form-wrap">
+  <p class="notice">신청하면 운영자가 확인한 뒤 30일 동안 배너 칸에 보여요.</p>
+  <% if (full) { %><p class="notice warn">배너는 심사 중·게시 중인 것을 합쳐 <%= limit %>개까지 신청할 수 있어요. 하나를 내리거나 신청을 취소하면 새로 신청할 수 있어요.</p><% } %>
+  <% if (error && !errorField) { %><p class="error" role="alert"><%= error %></p><% } %>
+
+  <%# 이미지 첨부 폼이라 보통 제출 (app.js softNav 는 multipart 폼을 건너뜀) %>
+  <form method="post" action="/banners/new" enctype="multipart/form-data" class="ad-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+    <fieldset>
+      <legend>나올 곳 <b class="req">필수</b></legend>
+      <div class="chips wrap">
+        <% Object.keys(places).forEach(function (k) { %>
+          <label class="chip-radio"><input type="radio" name="place" value="<%= k %>" data-banner-place-radio <%= form.place === k ? 'checked' : '' %> required><span><%= places[k] %></span></label>
+        <% }) %>
+      </div>
+      <%- fieldErr('place') %>
+      <div data-banner-store<%= form.place === 'store' ? '' : ' hidden' %>>
+        <label for="bn-store">가게 <b class="req">필수</b></label>
+        <select id="bn-store" name="store_id" data-store-pick <%- inv('store_id') %>>
+          <option value="">실시간강남 가게 고르기</option>
+          <% (function () { var cur = null; stores.forEach(function (s) { if (s.category !== cur) { if (cur !== null) { %></optgroup><% } cur = s.category; %><optgroup label="<%= s.category %>"><% } %><option value="<%= s.id %>" data-name="<%= s.name %>"<%= String(form.store_id) === String(s.id) ? ' selected' : '' %>><%= s.category %> · <%= s.name %></option><% }); if (cur !== null) { %></optgroup><% } })(); %>
+        </select>
+        <%- fieldErr('store_id') %>
+      </div>
+      <%# 실시간강남 배너는 업종별: 고른 업종 목록에서 보임 ('전체' 목록에서는 모든 업종 배너가 같이 돌아감) %>
+      <div data-banner-cat<%= form.place === 'live' ? '' : ' hidden' %>>
+        <p class="bn-sub">업종 <b class="req">필수</b> <span class="hint">고른 업종 목록에 나와요 ('전체'에도 같이 나와요)</span></p>
+        <div class="chips wrap">
+          <% categories.forEach(function (c) { %>
+            <label class="chip-radio"><input type="radio" name="category" value="<%= c %>" data-banner-cat-radio <%= form.category === c ? 'checked' : '' %>><span><%= c %></span></label>
+          <% }) %>
+        </div>
+        <%- fieldErr('category') %>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>배너</legend>
+      <label for="bn-title">배너 이름 <b class="req">필수</b></label>
+      <input id="bn-title" name="title" value="<%= form.title %>" maxlength="60" placeholder="예: 12월 이벤트 (이미지 설명으로도 쓰여요)" required <%- inv('title') %>>
+      <%- fieldErr('title') %>
+      <%# 광고 신청의 대표 이미지 칸처럼: 점선 칸(+)을 누르면 사진 고르기·바꾸기, ✕ 로 빼기. 파일은 폼과 같이 보냄 %>
+      <p class="bn-label">배너 이미지 <b class="req">필수</b></p>
+      <div class="cover-card bn-cover is-default" data-bn-cover>
+        <div class="cover-slot bn-slot">
+          <label for="bn-image" class="cover-pick" data-bn-pick aria-label="배너 이미지 고르기">
+            <img alt="배너 이미지 미리보기" data-bn-slot-img hidden>
+            <span class="cover-plus" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </span>
+          </label>
+          <button type="button" class="cover-remove" data-bn-remove aria-label="배너 이미지 빼기" hidden>✕</button>
+          <input id="bn-image" class="bn-file" type="file" name="image" data-bn-file accept="image/jpeg,image/png,image/webp" required aria-describedby="bn-image-hint" <%- inv('image') %>>
+        </div>
+        <div class="cover-text">
+          <p id="bn-image-hint">가로로 긴 이미지가 맞아요 (권장 1200×240, 가로:세로 5:1). 비율이 다르면 가운데를 잘라 보여요. JPG·PNG·WEBP, 5MB 이하.</p>
+        </div>
+      </div>
+      <%- fieldErr('image') %>
+      <label for="bn-link">누르면 갈 주소 <span class="opt">선택</span></label>
+      <input id="bn-link" name="link_url" value="<%= form.link_url %>" maxlength="300" inputmode="url" placeholder="예: /live/1 또는 /p/123" aria-describedby="bn-link-hint" <%- inv('link_url') %>>
+      <p class="hint" id="bn-link-hint">강남의숲 안의 주소만 넣을 수 있어요. 외부 사이트 주소는 안 돼요.</p>
+      <%- fieldErr('link_url') %>
+    </fieldset>
+
+    <fieldset>
+      <legend>화면별 미리보기</legend>
+      <%- include('partials/banner-preview', { img: '', place: form.place, category: form.category }) %>
+    </fieldset>
+
+    <fieldset>
+      <legend>기간 <b class="req">필수</b></legend>
+      <label for="bn-start">시작일</label>
+      <input id="bn-start" type="date" name="start" value="<%= form.start %>" min="<%= today %>" max="<%= lastDay %>" required <%- inv('start') %>>
+      <%- fieldErr('start') %>
+      <p class="hint">시작일 0시부터 <b><%= days %>일</b> 동안 보여요. 승인이 시작일보다 늦어지면 승인한 때부터 <%= days %>일이에요.</p>
+    </fieldset>
+
+    <p class="hint">특정인을 알아볼 수 있는 내용, 불법·선정적인 이미지, 다른 가게를 깎아내리는 내용은 반려돼요.</p>
+    <button type="submit" class="btn-primary"<%= full ? ' disabled' : '' %>>배너 광고 신청하기</button>
+  </form>
+</main>
+<%- include('partials/foot') %>

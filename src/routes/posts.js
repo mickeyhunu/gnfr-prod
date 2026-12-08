@@ -1,6 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const db = require('../db');
+const bannersSvc = require('../services/banners');
 const notify = require('../services/notify');
 const config = require('../config');
 const search = require('../services/search');
@@ -98,7 +99,8 @@ router.get('/forest', requireLogin, async (req, res, next) => {
     const searchBar = search.bar('/forest', searchQ, '글 제목, 내용으로 검색', { tab: tab === 'hot' ? 'hot' : null, board, ...fp.values }, 'forest', searchF);
     // 칩·쪽 넘김·보기 전환 링크에 붙일 검색어·필터
     const listQs = [searchBar.qs, fp.qs].filter(Boolean).join('&');
-    const listView = { nav: 'forest', tab, board, page, genderChips, feedView, searchQ, searchBar, fp, sort, listQs };
+    const banners = await bannersSvc.forPlace('forest');
+    const listView = { banners, perPage: config.pageSize, bannerEvery: config.feedBannerEvery, nav: 'forest', tab, board, page, genderChips, feedView, searchQ, searchBar, fp, sort, listQs };
 
     // 다른 성별 게시판(또는 성별 확인 전): 글 대신 안내만
     if (board && !canReadBoard(req.user, board)) {

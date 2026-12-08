@@ -1,6 +1,7 @@
 // 하단 바 메뉴: 홈 / 실시간강남 / 광고(routes/ads.js) / 마이페이지  (숲(커뮤니티)은 routes/posts.js 의 /forest)
 const express = require('express');
 const db = require('../db');
+const bannersSvc = require('../services/banners');
 const notify = require('../services/notify');
 const config = require('../config');
 const { requireLogin } = require('../middleware/auth');
@@ -40,7 +41,8 @@ router.get('/', requireLogin, async (req, res, next) => {
     // 추천 - 반대 가 0 이하인 글은 '요즘 인기' 에서 뺌
     await withReadFlags(req.user.id, hot, latest);
     // 홈 검색바는 자동 검색 없이 검색 버튼(엔터)으로만 검색 (manual)
-    res.render('home', { searchBar: { ...search.bar('/search', '', '가게, 글, 광고 검색'), manual: true }, title: '홈', nav: 'home', hot: hot.filter((p) => p.up_count - (p.down_count || 0) > 0), latest, hotDays: HOT_DAYS });
+    const banners = await bannersSvc.forPlace('home');
+    res.render('home', { banners, searchBar: { ...search.bar('/search', '', '가게, 글, 광고 검색'), manual: true }, title: '홈', nav: 'home', hot: hot.filter((p) => p.up_count - (p.down_count || 0) > 0), latest, hotDays: HOT_DAYS });
   } catch (err) {
     next(err);
   }
@@ -137,6 +139,7 @@ router.get('/live', requireLogin, async (req, res, next) => {
       return '/live' + (qs ? '?' + qs : '');
     };
     res.render('live', {
+      banners: await bannersSvc.forPlace('live', null, cat), // 업종을 고르면 그 업종 배너만, '전체' 면 모두
       title: '실시간강남', nav: 'live', stores, categories, cat, total: found.length, view, mapData, colorOf, catCounts, kakaoKey: config.kakaoJsKey, NONE, closedText,
       searchQ, searchF, searchBar, fp, filterCount: fp.count, liveHref, favs,
     });
@@ -322,7 +325,9 @@ router.get('/live/:id', requireLogin, async (req, res, next) => {
     const tab = !live ? 'info' : ['info', 'talk', 'help'].includes(req.query.tab) ? req.query.tab : talk.length ? 'talk' : 'info';
     // 검색 기간은 히스토리에 남아 있는 가장 예전 날짜부터 (오래된 글은 DB 에서 지워짐)
     const talkMin = live ? await storesDb.talkOldestDay(id).catch(() => '') : '';
+    const banners = await bannersSvc.forPlace('store', id);
     res.render('store', {
+      banners,
       live,
       locked,
       liveNeed: { ...LIVE_NEED, posts: access.posts || 0, comments: access.comments || 0, needPosts: LIVE_NEED.posts, needComments: LIVE_NEED.comments, needRank: LIVE_NEED.rank },

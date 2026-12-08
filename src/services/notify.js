@@ -3,6 +3,7 @@
 //   reply   : 내 댓글에 다른 사람이 답글을 담 (내 글 안이어도 reply 하나만)
 //   inquiry : 내 문의에 운영자가 답변함
 //   ad      : 내 광고가 게시·반려·게시 중단됨
+//   banner  : 내가 신청한 배너 광고가 승인·반려됨
 const db = require('../db');
 
 const TYPES = {
@@ -10,6 +11,7 @@ const TYPES = {
   reply: '답글',
   inquiry: '문의 답변',
   ad: '광고',
+  banner: '배너',
 };
 
 // 가려지거나 지워진 글·댓글의 알림은 보이지 않게 (기록은 남김)
@@ -51,6 +53,17 @@ async function adStatus(adId, event, note) {
   ]);
 }
 
+async function bannerStatus(bannerId, event, note) {
+  const row = await db.one('SELECT user_id FROM banners WHERE id = ?', [bannerId]);
+  if (!row || !row.user_id) return;
+  await db.query(`INSERT INTO notifications (user_id, type, ref_id, event, note) VALUES (?, 'banner', ?, ?, ?)`, [
+    row.user_id,
+    bannerId,
+    event,
+    note ? String(note).slice(0, 200) : null,
+  ]);
+}
+
 async function unreadCount(userId) {
   const row = await db.one(`SELECT COUNT(*) AS n FROM notifications n ${JOINS} WHERE n.user_id = ? AND n.read_at IS NULL AND ${VISIBLE}`, [userId]);
   return Number(row.n);
@@ -62,10 +75,11 @@ async function list(userId, type, limit = 50) {
   const items = await db.query(
     `SELECT n.id, n.type, n.post_id, n.comment_id, n.ref_id, n.event, n.note, n.read_at, n.created_at,
             c.anon_no, LEFT(c.body, 80) AS body, p.title AS post_title,
-            i.title AS inquiry_title, a.title AS ad_title, a.business_name
+            i.title AS inquiry_title, a.title AS ad_title, a.business_name, bn.title AS banner_title
      FROM notifications n ${JOINS}
      LEFT JOIN inquiries i ON n.type = 'inquiry' AND i.id = n.ref_id
      LEFT JOIN ads a ON n.type = 'ad' AND a.id = n.ref_id
+     LEFT JOIN banners bn ON n.type = 'banner' AND bn.id = n.ref_id
      WHERE n.user_id = ? AND ${VISIBLE}${byType}
      ORDER BY n.id DESC LIMIT ?`,
     byType ? [userId, type, limit] : [userId, limit]
@@ -82,6 +96,7 @@ function linkOf(n) {
   if (n.type === 'comment' || n.type === 'reply') return `/p/${n.post_id}#c${n.comment_id}`;
   if (n.type === 'inquiry') return `/me/inquiries/${n.ref_id}`;
   if (n.type === 'ad') return n.event === 'approved' ? `/ads/${n.ref_id}` : '/ads/mine';
+  if (n.type === 'banner') return '/banners/mine';
   return '/notifications';
 }
 
@@ -99,4 +114,4 @@ async function markAllRead(userId, type) {
   return r.affectedRows;
 }
 
-module.exports = { TYPES, onComment, inquiryAnswered, adStatus, unreadCount, list, open, markAllRead };
+module.exports = { TYPES, onComment, inquiryAnswered, adStatus, bannerStatus, unreadCount, list, open, markAllRead };

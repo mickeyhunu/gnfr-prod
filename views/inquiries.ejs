@@ -1,8 +1,9 @@
 <%- include('partials/head', { title }) %>
+<%- include('partials/back-bar', { back: '/me', title: '고객센터' }) %>
 <%- include('partials/support-tabs', { tab, counts }) %>
 <main class="list">
   <div class="mine-head">
-    <p class="back-link"><a href="/me">‹ 마이페이지</a></p>
+    <span></span>
     <a href="/me/inquiries/new" class="btn-pill">1:1 문의하기</a>
   </div>
 

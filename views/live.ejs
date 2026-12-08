@@ -24,6 +24,8 @@
 <% } %>
 
 <main class="list<%= view === 'map' ? ' is-map' : '' %>">
+  <%# 지도로 볼 때는 배너를 가게 상세처럼 꽉 찬 띠로 (지도 바로 위) %>
+  <%- include('partials/banner', { banners, bannerClass: view === 'map' ? 'is-top' : '' }) %>
   <% if (searchQ) { %><p class="search-hit" role="status">"<strong><%= searchQ %></strong>" 검색 결과 <%= stores.length %>곳</p><% } %>
   <% if (!stores.length) { %>
     <p class="empty"><%= searchQ ? '"' + searchQ + '"에 맞는 가게가 없어요.' : filterCount ? '필터 조건에 맞는 가게가 없어요.' : '아직 등록된 가게 정보가 없어요.' %></p>
@@ -54,10 +56,14 @@
     <% } %>
   <% } else { %>
     <ul class="store-list">
-      <% stores.forEach(function (s) { %>
+      <%# 가게 10곳마다 배너 칸 (실시간강남 배너 모두 넘겨 볼 수 있음, 시작 장은 app.js 가 칸마다 하나씩 밀어서 정함. 마지막 가게 뒤에는 안 넣음) %>
+      <% stores.forEach(function (s, i) { %>
         <li>
           <%- include('partials/store-card', { s, colorOf, NONE, fav: favs.has(s.id) }) %>
         </li>
+        <% if (banners.length && (i + 1) % 10 === 0 && i + 1 < stores.length) { %>
+          <li class="store-list-ad"><%- include('partials/banner', { banners }) %></li>
+        <% } %>
       <% }) %>
     </ul>
   <% } %>

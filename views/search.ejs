@@ -6,6 +6,7 @@
   const what = { all: '가게, 글, 광고', live: '가게', forest: '글', ads: '광고' }[searchIn];
 %>
 
+<%- include('partials/back-bar', { back: '/', title: '검색' }) %>
 <nav class="chips search-scopes" aria-label="검색 범위">
   <% Object.keys(scopes).forEach(function (k) { %>
     <a href="<%= href(k) %>" class="chip<%= searchIn === k ? ' on' : '' %>" <%- searchIn === k ? 'aria-current="page"' : '' %>><%= scopes[k].label %></a>

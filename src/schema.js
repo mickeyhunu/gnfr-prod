@@ -64,6 +64,12 @@ const ADDED_COLUMNS = [
   // 가게 지도 위치 (비워두면 지도에서 주소로 위치를 찾음)
   ['stores', 'lat', 'DECIMAL(10,7) NULL AFTER address'],
   ['stores', 'lng', 'DECIMAL(10,7) NULL AFTER lat'],
+  // 배너 광고: 회원 신청·운영자 승인 (처음 만든 banners 에는 없던 칸)
+  ['banners', 'user_id', 'INT UNSIGNED NULL AFTER is_active'],
+  ['banners', 'status', "ENUM('pending','approved','rejected','ended') NOT NULL DEFAULT 'approved' AFTER user_id"],
+  ['banners', 'status_note', 'VARCHAR(200) NULL AFTER status'],
+  ['banners', 'approved_at', 'DATETIME NULL AFTER status_note'],
+  ['banners', 'category', 'VARCHAR(30) NULL AFTER store_id'], // 실시간강남 배너의 업종
 ];
 const ADDED_INDEXES = [
   ['users', 'uq_users_login', 'UNIQUE KEY uq_users_login (login_id)'],
@@ -71,6 +77,9 @@ const ADDED_INDEXES = [
   ['users', 'uq_users_ci', 'UNIQUE KEY uq_users_ci (ci)'],
   ['comments', 'idx_comments_parent', 'KEY idx_comments_parent (parent_id)'],
   ['ads', 'idx_ads_kind', 'KEY idx_ads_kind (kind, status, approved_at)'],
+  ['banners', 'idx_banners_user', 'KEY idx_banners_user (user_id, status)'],
+  ['banners', 'idx_banners_status', 'KEY idx_banners_status (status)'],
+  ['banners', 'idx_banners_cat', 'KEY idx_banners_cat (place, category, ends_at)'],
 ];
 
 // 나중에 정의가 바뀐 칸: [테이블, 칸, 새 정의, 이미 바뀌었는지 COLUMN_TYPE 으로 판단할 글자]

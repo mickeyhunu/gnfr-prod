@@ -242,6 +242,290 @@
       else page.on(window, 'resize', syncTop);
     }
 
+    // 배너 광고: 여러 개면 5초마다 다음 것으로 (손으로 넘기거나 올려 둔 동안은 멈춤), 점 표시 맞춤
+    //   노출 순서는 화면이 바뀌어도 이어짐: 마지막으로 보인 배너의 다음 것부터 시작 (탭 안에서 sessionStorage 'bnTurn:<배너 묶음>')
+    //   한 화면에 같은 묶음이 여러 칸이면 (실시간강남 10곳마다) 칸마다 한 장씩 밀어서 시작
+    //   keep: 이어 붙인 목록처럼 같은 화면에 칸이 더 생긴 것 → 칸 번호를 이어서 셈
+    var turnOf = {};
+    var initBanners = function (root, keep) {
+    if (!keep) turnOf = {};
+    Array.prototype.forEach.call(root.querySelectorAll('[data-banner]'), function (box) {
+      if (box.dataset.bnReady) return; // 이어 붙인 목록에서 다시 불러도 한 번만
+      box.dataset.bnReady = '1';
+      var track = box.querySelector('[data-banner-track]');
+      var n = track ? track.children.length : 0;
+      if (n < 2) return;
+      var dots = box.querySelectorAll('.banner-dots i');
+      var key = 'bnTurn:' + (box.getAttribute('data-banner') || '');
+      if (!turnOf[key]) { // 묶음의 시작 장은 첫 칸이 기억을 덮기 전에 한 번만 읽음
+        var saved = 0;
+        try { saved = parseInt(sessionStorage.getItem(key), 10) || 0; } catch (e) { /* 기억 못 하면 처음부터 */ }
+        turnOf[key] = { n: 0, base: saved };
+      }
+      var nth = ++turnOf[key].n; // 이 화면에서 같은 묶음의 몇 번째 칸
+      var lead = nth === 1; // 첫 칸이 본 순서를 기억
+      var base = turnOf[key].base;
+      var remember = function (i) { if (lead) { try { sessionStorage.setItem(key, String((i + 1) % n)); } catch (e) { /* 무시 */ } } };
+      var cur = (base + nth - 1) % n;
+      if (cur) track.scrollLeft = cur * track.clientWidth;
+      Array.prototype.forEach.call(dots, function (d, k) { d.classList.toggle('on', k === cur); });
+      remember(cur);
+      var hold = false;
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var mark = function () {
+        var i = Math.round(track.scrollLeft / (track.clientWidth || 1));
+        if (i === cur) return;
+        cur = Math.max(0, Math.min(n - 1, i));
+        Array.prototype.forEach.call(dots, function (d, k) { d.classList.toggle('on', k === cur); });
+        remember(cur);
+      };
+      page.on(track, 'scroll', mark, { passive: true });
+      ['pointerenter', 'touchstart', 'focusin'].forEach(function (t) { page.on(box, t, function () { hold = true; }, { passive: true }); });
+      ['pointerleave', 'touchend', 'focusout'].forEach(function (t) { page.on(box, t, function () { hold = false; }, { passive: true }); });
+      var auto = setInterval(function () {
+        if (hold || document.hidden || !box.isConnected) return;
+        var next = (cur + 1) % n;
+        track.scrollTo({ left: next * track.clientWidth, behavior: reduce || !next ? 'auto' : 'smooth' });
+      }, 5000);
+      page.cleanup(function () { clearInterval(auto); });
+    });
+    };
+    initBanners(document);
+    // 배너 화면별 미리보기 (partials/banner-preview.ejs): 탭으로 화면 바꾸기
+    var bnShow = function (box, key) {
+      Array.prototype.forEach.call(box.querySelectorAll('[data-bnp-tab]'), function (t) {
+        var on = t.getAttribute('data-bnp-tab') === key;
+        t.classList.toggle('on', on);
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-bnp-screen]'), function (sc) {
+        sc.hidden = sc.getAttribute('data-bnp-screen') !== key;
+      });
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-bn-preview]'), function (box) {
+      page.on(box, 'click', function (e) {
+        var t = e.target.closest('[data-bnp-tab]');
+        if (t) bnShow(box, t.getAttribute('data-bnp-tab'));
+      });
+    });
+    // 신청 폼: 고른 이미지를 올리기 전에 바로 미리보기에, 나올 곳·가게를 고르면 그 화면으로
+    var bnFile = document.querySelector('[data-bn-file]');
+    var bnBox = bnFile && bnFile.form && bnFile.form.querySelector('[data-bn-preview]');
+    if (bnBox) {
+      // blob: 주소는 CSP(img-src) 에 막혀서 data: 로 읽음
+      var bnCover = bnFile.form.querySelector('[data-bn-cover]');
+      var bnSlotImg = bnCover && bnCover.querySelector('[data-bn-slot-img]');
+      var bnRemove = bnCover && bnCover.querySelector('[data-bn-remove]');
+      var bnPick = bnCover && bnCover.querySelector('[data-bn-pick]');
+      var bnSet = function (src) {
+        Array.prototype.forEach.call(bnBox.querySelectorAll('[data-bnp-img]'), function (img) {
+          img.src = src || 'data:,';
+          img.parentNode.classList.toggle('is-empty', !src);
+        });
+        // 이미지 칸 (광고 신청 대표 이미지 칸과 같은 모양)
+        if (bnCover) {
+          bnCover.classList.toggle('is-default', !src);
+          if (bnSlotImg) { if (src) bnSlotImg.src = src; else bnSlotImg.removeAttribute('src'); bnSlotImg.hidden = !src; }
+          if (bnRemove) bnRemove.hidden = !src;
+          if (bnPick) bnPick.setAttribute('aria-label', src ? '배너 이미지 바꾸기' : '배너 이미지 고르기');
+        }
+      };
+      if (bnRemove) {
+        page.on(bnRemove, 'click', function () {
+          bnFile.value = '';
+          bnFile.dispatchEvent(new Event('change', { bubbles: true }));
+          bnFile.focus();
+        });
+      }
+      // 칸(label)을 키보드로도: 숨긴 파일 칸에 초점이 오면 칸에 테두리 (CSS), Enter·Space 는 파일 칸이 받음
+      var bnRead = 0;
+      var bnPaint = function () {
+        var file = bnFile.files && bnFile.files[0];
+        var my = ++bnRead;
+        if (!file || !/^image\//.test(file.type)) { bnSet(''); return; }
+        var fr = new FileReader();
+        fr.onload = function () { if (my === bnRead) bnSet(fr.result); };
+        fr.readAsDataURL(file);
+      };
+      page.on(bnFile, 'change', bnPaint);
+      bnPaint(); // 뒤로가기로 돌아와 파일이 남아 있을 때
+      Array.prototype.forEach.call(bnFile.form.querySelectorAll('[data-banner-place-radio]'), function (r) {
+        page.on(r, 'change', function () { if (r.checked) bnShow(bnBox, r.value); });
+      });
+      // 업종을 고르면 미리보기 실시간강남 칩에 그 업종
+      var bnCatName = bnBox.querySelector('[data-bnp-cat]');
+      Array.prototype.forEach.call(bnFile.form.querySelectorAll('[data-banner-cat-radio]'), function (r) {
+        page.on(r, 'change', function () {
+          if (!r.checked) return;
+          if (bnCatName) bnCatName.textContent = r.value;
+          bnShow(bnBox, 'live');
+        });
+      });
+      var bnStoreSel = bnFile.form.querySelector('select[name="store_id"]');
+      var bnStoreName = bnBox.querySelector('[data-bnp-store]');
+      if (bnStoreSel && bnStoreName) {
+        page.on(bnStoreSel, 'change', function () {
+          var o = bnStoreSel.options[bnStoreSel.selectedIndex];
+          bnStoreName.textContent = bnStoreSel.value ? (o.getAttribute('data-name') || o.textContent) : '가게 이름';
+          if (bnStoreSel.value) bnShow(bnBox, 'store');
+        });
+      }
+    }
+
+    // 배너 폼(관리자 select · 회원 신청 radio): 자리가 '업체별' 이면 가게 고르기, '실시간강남' 이면 업종 고르기
+    var bStore = document.querySelector('[data-banner-store]');
+    var bCat = document.querySelector('[data-banner-cat]');
+    var bPlaces = document.querySelectorAll('[data-banner-place], [data-banner-place-radio]');
+    if ((bStore || bCat) && bPlaces.length) {
+      Array.prototype.forEach.call(bPlaces, function (el) {
+        page.on(el, 'change', function () {
+          if (el.type === 'radio' && !el.checked) return;
+          if (bStore) bStore.hidden = el.value !== 'store';
+          if (bCat) bCat.hidden = el.value !== 'live';
+        });
+      });
+    }
+
+    // 글 목록 20건씩 이어 붙이기 (list.ejs [data-feed-more]): 목록 끝이 가까워지면 다음 쪽을 받아 카드만 붙임
+    //   주소는 그대로 둠 (새로고침하면 첫 20건부터). 실패하면 버튼을 눌러 다시 시도
+    var feedMore = document.querySelector('[data-feed-more]');
+    var feedBox = feedMore && document.querySelector('main .feed');
+    if (feedMore && feedBox) {
+      var moreBusy = false;
+      var moreObs = null;
+      var loadMore = function () {
+        var link = feedMore.querySelector('[data-feed-more-link]');
+        if (moreBusy || !link) return;
+        moreBusy = true;
+        feedMore.classList.add('is-loading');
+        link.textContent = '불러오는 중…';
+        fetch(link.href, { credentials: 'same-origin' })
+          .then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
+          .then(function (html) {
+            if (!feedMore.isConnected) return; // 그 사이 다른 화면으로 감
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            var cards = doc.querySelector('main .feed');
+            if (cards) while (cards.firstChild) feedBox.appendChild(cards.firstChild);
+            initBanners(feedBox, true); // 붙인 쪽에 들어 있던 배너 칸도 넘기기·순서 이어 가기
+            var next = doc.querySelector('[data-feed-more-link]');
+            if (next) {
+              link.href = next.getAttribute('href');
+              link.textContent = '더 보기';
+            } else {
+              if (moreObs) moreObs.disconnect();
+              feedMore.remove();
+            }
+          })
+          .catch(function () { link.textContent = '다시 불러오기'; })
+          .then(function () {
+            moreBusy = false;
+            feedMore.classList.remove('is-loading');
+            // 붙이고도 화면이 안 차면 (관찰자는 다시 안 알려 줌) 한 번 더
+            var l = feedMore.querySelector('[data-feed-more-link]');
+            if (feedMore.isConnected && l && l.textContent === '더 보기' && feedMore.getBoundingClientRect().top < window.innerHeight + 400) loadMore();
+          });
+      };
+      page.on(feedMore, 'click', function (e) {
+        if (!e.target.closest('[data-feed-more-link]')) return;
+        e.preventDefault();
+        e.stopPropagation(); // softNav 가 주소째 바꾸지 않게
+        loadMore();
+      });
+      if ('IntersectionObserver' in window) {
+        moreObs = new IntersectionObserver(function (es) {
+          if (es.some(function (x) { return x.isIntersecting; })) loadMore();
+        }, { rootMargin: '0px 0px 400px 0px' });
+        moreObs.observe(feedMore);
+        page.cleanup(function () { moreObs.disconnect(); });
+      }
+    }
+
+    // 가게 고르기(select[data-store-pick]): 기본 select 는 펼친 목록 높이를 못 정해서
+    //   업종별로 묶인 목록 창(최대 높이·스크롤)으로 바꿔 보여줌. 값은 숨긴 select 에 그대로 넣고 change 를 보냄
+    Array.prototype.forEach.call(document.querySelectorAll('select[data-store-pick]'), function (sel) {
+      if (sel.dataset.pickReady) return;
+      sel.dataset.pickReady = '1';
+      var box = document.createElement('div');
+      box.className = 'pick';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pick-btn';
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+      if (sel.getAttribute('aria-invalid') === 'true') btn.setAttribute('aria-invalid', 'true');
+      var pop = document.createElement('div');
+      pop.className = 'pick-pop';
+      pop.setAttribute('role', 'listbox');
+      pop.hidden = true;
+      var holder = sel.options[0] && !sel.options[0].value ? sel.options[0].textContent : '고르기';
+      Array.prototype.forEach.call(sel.children, function (node) {
+        var opts = node.tagName === 'OPTGROUP' ? node.children : [node];
+        if (node.tagName === 'OPTGROUP') {
+          var h = document.createElement('div');
+          h.className = 'pick-group';
+          h.textContent = node.label;
+          pop.appendChild(h);
+        }
+        Array.prototype.forEach.call(opts, function (o) {
+          if (!o.value) return;
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'pick-opt';
+          b.setAttribute('role', 'option');
+          b.dataset.value = o.value;
+          b.textContent = o.getAttribute('data-name') || o.textContent;
+          pop.appendChild(b);
+        });
+      });
+      var paint = function () {
+        var o = sel.options[sel.selectedIndex];
+        btn.textContent = o && o.value ? o.textContent : holder;
+        btn.classList.toggle('is-empty', !(o && o.value));
+        Array.prototype.forEach.call(pop.querySelectorAll('.pick-opt'), function (b) {
+          var on = b.dataset.value === sel.value;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+      };
+      var close = function (focusBtn) {
+        if (pop.hidden) return;
+        pop.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+        if (focusBtn) btn.focus();
+      };
+      var open = function () {
+        pop.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        var cur = pop.querySelector('.pick-opt.is-on') || pop.querySelector('.pick-opt');
+        if (cur) { cur.scrollIntoView({ block: 'center' }); cur.focus({ preventScroll: true }); }
+      };
+      sel.hidden = true;
+      sel.parentNode.insertBefore(box, sel.nextSibling);
+      box.appendChild(btn);
+      box.appendChild(pop);
+      paint();
+      page.on(btn, 'click', function (e) { e.preventDefault(); if (pop.hidden) open(); else close(); });
+      page.on(pop, 'click', function (e) {
+        var b = e.target.closest('.pick-opt');
+        if (!b) return;
+        e.preventDefault();
+        sel.value = b.dataset.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        btn.removeAttribute('aria-invalid');
+        paint();
+        close(true);
+      });
+      page.on(pop, 'keydown', function (e) {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        var all = Array.prototype.slice.call(pop.querySelectorAll('.pick-opt'));
+        var i = all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+        if (all[i]) all[i].focus();
+      });
+      page.on(document, 'keydown', function (e) { if (e.key === 'Escape' && !pop.hidden) close(true); });
+      page.on(document, 'pointerdown', function (e) { if (!box.contains(e.target)) close(); });
+    });
+
     // 위쪽 검색 버튼: 이 화면의 검색바 열고 닫기 (열면 바로 입력)
     var searchToggle = document.querySelector('[data-search-toggle]');
     var searchForm = document.getElementById('site-search');
@@ -294,7 +578,7 @@
       var swapFrom = function (doc) {
         var curMain = document.querySelector('main');
         var newMain = doc.querySelector('main');
-        if (curMain && newMain) curMain.replaceWith(newMain);
+        if (curMain && newMain) { curMain.replaceWith(newMain); initBanners(newMain); }
         // 칩: 칩 바(끌기 기능이 붙어 있음)는 두고 안의 칩만 바꿈 (숫자·링크에 검색어 반영)
         var curChips = document.querySelectorAll('nav.chips');
         var newChips = doc.querySelectorAll('nav.chips');
@@ -852,6 +1136,27 @@
   function sameSite(u) {
     return u.origin === location.origin && (u.protocol === 'http:' || u.protocol === 'https:') && !FULL_NAV_PATH.test(u.pathname);
   }
+
+  // 뒤로가기 버튼(partials/back-bar.ejs 의 [data-back]): 늘 이전 화면으로 (브라우저 뒤로가기와 같음)
+  //   이전 화면이 없을 때만(새 탭으로 연 화면 등) 버튼에 적힌 주소로. 뒤로 가지 않으면 잠깐 뒤 그 주소로 감
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var b = e.target.closest && e.target.closest('a[data-back]');
+    if (!b || window.history.length < 2) return; // 이전 화면이 없음 → 링크대로 (아래 링크 처리가 화면만 바꿔 끼움)
+    e.preventDefault();
+    var fallback = b.href;
+    var left = false;
+    var gone = function () { left = true; };
+    window.addEventListener('popstate', gone, { once: true });
+    window.addEventListener('pagehide', gone, { once: true });
+    window.history.back();
+    // 앞으로 가기 기록만 있고 뒤가 없는 첫 화면이면 history.back() 이 아무 일도 안 함
+    setTimeout(function () {
+      window.removeEventListener('popstate', gone);
+      window.removeEventListener('pagehide', gone);
+      if (!left) softNav(fallback, { push: true });
+    }, 400);
+  });
 
   // 링크 (window 에서 받음: 다른 스크립트가 먼저 처리하고 막았으면 건너뜀)
   window.addEventListener('click', function (e) {

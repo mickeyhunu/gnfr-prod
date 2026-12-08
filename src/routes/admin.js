@@ -1,4 +1,4 @@
-// 관리자 화면: 대시보드 / 검토·신고 / 게시글 / 광고 / 문의 / 가게 / 회원 (탭마다 주소가 따로)
+// 관리자 화면: 대시보드 / 검토·신고 / 게시글 / 광고 / 배너 / 문의 / 가게 / 회원 (탭마다 주소가 따로)
 // 글·댓글은 기록으로 남겨야 해서 관리자는 지우지 않고 가리기만 함
 const express = require('express');
 const db = require('../db');
@@ -10,6 +10,9 @@ const nts = require('../services/nts');
 const adsSvc = require('../services/ads');
 const notify = require('../services/notify');
 const richtext = require('../services/richtext');
+const bannersSvc = require('../services/banners');
+const multer = require('multer');
+const csrf = require('../middleware/csrf');
 const { normalizePhone, hashPhone } = require('../services/phone');
 
 const router = express.Router();
@@ -41,12 +44,14 @@ router.use(async (req, res, next) => {
          (SELECT COUNT(DISTINCT target_type, target_id) FROM reports WHERE status = 'open') AS reports,
          (SELECT COUNT(*) FROM ads WHERE status = 'pending') +
          (SELECT COUNT(DISTINCT ad_id) FROM ad_reports WHERE status = 'open') AS ads,
-         (SELECT COUNT(*) FROM inquiries WHERE status = 'open') AS inquiries`
+         (SELECT COUNT(*) FROM inquiries WHERE status = 'open') AS inquiries,
+         (SELECT COUNT(*) FROM banners WHERE status = 'pending') AS banners`
     );
     res.locals.pending = {
       review: Number(row.review) + Number(row.reports),
       ads: Number(row.ads),
       inquiries: Number(row.inquiries),
+      banners: Number(row.banners),
     };
     res.locals.adminTab = null;
     next();
@@ -605,6 +610,186 @@ router.post('/ads/:id/reject', async (req, res, next) => {
       return res.redirect('/admin/ads?notice=ad_suspended');
     }
     res.redirect('/admin/ads');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── 배너 광고 ─────────────────────────────────────────
+//   자리: 홈 / 숲 / 실시간강남 목록 / 업체별(가게 화면). 진행 중인 배너가 없으면 그 자리는 안 보임
+//   이미지 첨부 폼(multipart)이라 csrf 는 파일을 받은 뒤 확인 (middleware/csrf.js 의 MULTIPART_PATHS)
+const BANNER_NOTICES = {
+  saved: '배너를 저장했어요.',
+  off: '배너를 껐어요.',
+  on: '배너를 켰어요.',
+  deleted: '배너를 지웠어요.',
+  approved: '배너를 승인했어요. 신청한 사람에게 알림이 갔어요.',
+  rejected: '배너를 반려했어요. 신청한 사람에게 알림이 갔어요.',
+  need_reason: '반려 사유를 적어주세요.',
+};
+const BANNER_UPLOAD_MAX = 5 * 1024 * 1024;
+const uploadBanner = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: BANNER_UPLOAD_MAX, files: 1, fields: 12, fieldSize: 2000 },
+}).single('image');
+
+// 업체별 배너에서 고를 가게: 실시간강남에 나오는 가게(챗봇 DB)
+async function liveStoreList() {
+  const all = await storesDb.listStores().catch(() => []);
+  return bannersSvc.storeGroups(all).flatMap((g) => g.stores); // 업종 순 → 이름 순
+}
+
+async function renderBanners(res, status, { form = null, error = null, notice = null } = {}) {
+  const rows = await db.query(`SELECT * FROM banners ORDER BY status = 'pending' DESC, is_active DESC, ends_at DESC, id DESC LIMIT 200`);
+  const stores = await liveStoreList();
+  const categories = bannersSvc.categoriesOf(await storesDb.listStores().catch(() => []));
+  const storeName = new Map(stores.map((s) => [s.id, s.name]));
+  const now = Date.now();
+  const order = { pending: 0, live: 1, soon: 2, off: 3, rejected: 4, taken: 5, ended: 6 };
+  const list = rows
+    .map((b) => ({ ...b, state: bannersSvc.stateOf(b, now), img: bannersSvc.imageUrl(b.image), storeName: b.store_id ? storeName.get(b.store_id) || `가게 ${b.store_id}` : '' }))
+    .sort((a, b) => order[a.state] - order[b.state] || (a.state === 'pending' ? a.id - b.id : 0));
+  res.status(status).render('admin/banners', {
+    title: '배너 · 관리자',
+    adminTab: 'banners',
+    list,
+    stores,
+    categories,
+    places: bannersSvc.PLACES,
+    stateLabel: bannersSvc.STATE_LABEL,
+    kst: bannersSvc.kstText,
+    kstInput: bannersSvc.toKstInput,
+    form,
+    error,
+    notice,
+  });
+}
+
+router.get('/banners', async (req, res, next) => {
+  try {
+    const id = toId(req.query.edit);
+    const b = id && (await db.one('SELECT * FROM banners WHERE id = ?', [id]));
+    const form = b
+      ? { id: b.id, place: b.place, store_id: b.store_id || '', category: b.category || '', title: b.title, link_url: b.link_url || '', starts: bannersSvc.toKstInput(b.starts_at), ends: bannersSvc.toKstInput(b.ends_at), is_active: b.is_active, img: bannersSvc.imageUrl(b.image) }
+      : null;
+    await renderBanners(res, 200, { form, notice: BANNER_NOTICES[req.query.notice] || null });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 고치기만 (배너는 회원이 신청, 운영자가 새로 만들지 않음). 이미지를 안 고르면 예전 이미지 그대로
+router.post('/banners/save', (req, res, next) => {
+  uploadBanner(req, res, async (upErr) => {
+    try {
+      if (!csrf.verify(req)) {
+        return res.status(403).render('error', { title: '요청 만료', message: '페이지를 새로고침한 뒤 다시 시도해주세요.' });
+      }
+      const b = req.body || {};
+      const id = toId(b.id);
+      const f = {
+        id,
+        place: bannersSvc.PLACES[b.place] ? b.place : '',
+        store_id: toId(b.store_id) || '',
+        category: txt(b.category, 30),
+        title: txt(b.title, 60),
+        link_url: String(b.link_url || '').trim(),
+        starts: String(b.starts || ''),
+        ends: String(b.ends || ''),
+        is_active: b.is_active === '1' ? 1 : 0,
+      };
+      const old = id && (await db.one('SELECT * FROM banners WHERE id = ?', [id]));
+      if (!old) return res.redirect('/admin/banners');
+      f.img = bannersSvc.imageUrl(old.image);
+      const fail = (msg) => renderBanners(res, 400, { form: f, error: msg });
+      if (upErr) return fail(upErr.code === 'LIMIT_FILE_SIZE' ? '이미지는 5MB까지 올릴 수 있어요.' : '이미지를 올리지 못했어요. 다시 해주세요.');
+      if (!f.place) return fail('배너 자리를 골라주세요.');
+      if (f.place === 'store' && !f.store_id) return fail('업체별 배너는 가게를 골라주세요.');
+      if (f.place === 'live' && !f.category) return fail('실시간강남 배너는 업종을 골라주세요.');
+      if (!f.title) return fail('배너 이름을 적어주세요. (이미지 설명으로도 쓰여요)');
+      const link = bannersSvc.cleanLink(f.link_url);
+      if (link === null) return fail('링크는 https:// 로 시작하는 주소나 /로 시작하는 사이트 안 주소로 적어주세요.');
+      const starts = bannersSvc.fromKstInput(f.starts);
+      const ends = bannersSvc.fromKstInput(f.ends);
+      if (!starts || !ends) return fail('시작·끝 날짜와 시각을 골라주세요.');
+      if (ends <= starts) return fail('끝나는 시각이 시작 시각보다 뒤여야 해요.');
+      let imageName = old.image;
+      if (req.file) {
+        const saved = await bannersSvc.saveImage(req.file.buffer);
+        if (!saved) return fail('jpg, png, webp 이미지만 올릴 수 있어요.');
+        imageName = saved;
+      }
+      const vals = [f.place, f.place === 'store' ? f.store_id : null, f.place === 'live' ? f.category : null, f.title, imageName, link || null, starts, ends, f.is_active];
+      await db.query(`UPDATE banners SET place = ?, store_id = ?, category = ?, title = ?, image = ?, link_url = ?, starts_at = ?, ends_at = ?, is_active = ? WHERE id = ?`, [...vals, id]);
+      if (req.file && old.image !== imageName) await bannersSvc.removeImage(old.image);
+      bannersSvc.clearCache();
+      res.redirect('/admin/banners?notice=saved');
+    } catch (err) {
+      next(err);
+    }
+  });
+});
+
+router.post('/banners/:id/active', async (req, res, next) => {
+  try {
+    const id = toId(req.params.id);
+    const on = req.body.active === '1' ? 1 : 0;
+    if (id) await db.query('UPDATE banners SET is_active = ? WHERE id = ?', [on, id]);
+    bannersSvc.clearCache();
+    res.redirect(`/admin/banners?notice=${on ? 'on' : 'off'}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 회원 신청 승인: 시작일이 이미 지났으면 고른 기간(일 수)만큼 지금부터 보이게 미룸
+router.post('/banners/:id/approve', async (req, res, next) => {
+  try {
+    const id = toId(req.params.id);
+    const b = id && (await db.one("SELECT id, starts_at, ends_at FROM banners WHERE id = ? AND status = 'pending'", [id]));
+    if (!b) return res.redirect('/admin/banners');
+    const now = new Date();
+    let starts = new Date(b.starts_at);
+    let ends = new Date(b.ends_at);
+    if (starts < now) {
+      const len = ends - starts;
+      starts = now;
+      ends = new Date(now.getTime() + len);
+    }
+    await db.query("UPDATE banners SET status = 'approved', status_note = NULL, approved_at = ?, starts_at = ?, ends_at = ? WHERE id = ?", [now, starts, ends, id]);
+    await notify.bannerStatus(id, 'approved');
+    bannersSvc.clearCache();
+    res.redirect('/admin/banners?notice=approved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/banners/:id/reject', async (req, res, next) => {
+  try {
+    const id = toId(req.params.id);
+    const reason = txt(req.body.reason, 200);
+    if (!reason) return res.redirect('/admin/banners?notice=need_reason');
+    const b = id && (await db.one("SELECT id FROM banners WHERE id = ? AND status = 'pending'", [id]));
+    if (!b) return res.redirect('/admin/banners');
+    await db.query("UPDATE banners SET status = 'rejected', status_note = ? WHERE id = ?", [reason, id]);
+    await notify.bannerStatus(id, 'rejected', reason);
+    res.redirect('/admin/banners?notice=rejected');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/banners/:id/delete', async (req, res, next) => {
+  try {
+    const id = toId(req.params.id);
+    const b = id && (await db.one('SELECT id, image FROM banners WHERE id = ?', [id]));
+    if (b) {
+      await db.query('DELETE FROM banners WHERE id = ?', [id]);
+      await bannersSvc.removeImage(b.image);
+    }
+    bannersSvc.clearCache();
+    res.redirect('/admin/banners?notice=deleted');
   } catch (err) {
     next(err);
   }

@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-const MULTIPART_PATHS = new Set(['/ads/new/biz']);
+const MULTIPART_PATHS = new Set(['/ads/new/biz', '/admin/banners/save', '/banners/new']);
 
 // 세션 기반 CSRF 토큰. 폼에는 <input name="_csrf">, fetch에는 X-CSRF-Token 헤더로 보냄
 function csrf(req, res, next) {

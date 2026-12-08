@@ -171,6 +171,8 @@ module.exports = {
     bodyImageMax: 20,
   },
   pageSize: 20,
+  // 숲 글 목록: 글 몇 개마다 배너 칸
+  feedBannerEvery: 20,
   // 고객센터 1:1 문의
   inquiry: {
     categories: {

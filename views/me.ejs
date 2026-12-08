@@ -108,6 +108,8 @@
   <ul class="menu-list">
     <li><a href="/ads/new">광고 신청 <small>›</small></a></li>
     <li><a href="/ads/mine">내 광고 <small><% if (adCounts.live || adCounts.pending) { %><%= [adCounts.live ? '게시 중 ' + adCounts.live : '', adCounts.pending ? '심사 중 ' + adCounts.pending : ''].filter(Boolean).join(' · ') %><% } else { %><%= adCounts.total %><% } %> ›</small></a></li>
+    <li><a href="/banners/new">배너 광고 신청 <small>›</small></a></li>
+    <li><a href="/banners/mine">내 배너 광고 <small>›</small></a></li>
   </ul>
 
   <div class="section-head">

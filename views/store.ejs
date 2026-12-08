@@ -7,7 +7,7 @@
 %>
 <div class="chat-top">
 <header class="chat-bar">
-  <a href="/live" class="icon-btn" aria-label="실시간강남 목록으로" data-bar-main>
+  <a href="/live" class="icon-btn" aria-label="뒤로" data-back data-bar-main>
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
   </a>
   <div class="chat-bar-text" data-bar-main>
@@ -110,7 +110,7 @@
 <% if (locked) { /* 조건 전: 도우미 화면 모양은 흐리게 보이고 잠금 안내 (예시 카드) */ %>
 <section class="chat-room hp live-lock" id="panel-help" role="tabpanel" aria-labelledby="tab-help" data-store-panel="help" data-locked<%= tab === 'help' ? '' : ' hidden' %>>
   <div class="live-lock-bg" aria-hidden="true" inert>
-    <div class="hp-head"><p class="hp-src">기준 글 · <%= nowTime %> · 10방</p></div>
+    <div class="hp-head"><p class="hp-src">최신 · <%= nowTime %> · 10방</p></div>
     <ol class="hp-list">
       <% [['101', '○○○', 1, '담당초이스'], ['102', '○○', 2, ''], ['103', '○○○', 2, '아베크'], ['104', '○○', 3, ''], ['105', '○○○', 1, '담당초이스'], ['106', '○○', 2, ''], ['107', '○○○', 1, ''], ['108', '○○', 2, '담당초이스'], ['109', '○○○', 3, ''], ['110', '○○', 1, '아베크']].forEach(function (r) { %>
         <li class="hp-item"><div class="hp-top"><p class="hp-main"><b class="hp-room"><%= r[0] %>T</b><span class="hp-bar">ㅣ</span><span class="hp-name"><%= r[1] %></span><span class="hp-bar">ㅣ</span><span class="hp-cnt"><b><%= r[2] %></b><small>명</small></span><% if (r[3]) { %><span class="hp-box <%= r[3] === '아베크' ? 'is-abec' : 'is-dc' %>"><%= r[3] %></span><% } %></p><span class="hp-start">START</span></div></li>
@@ -190,6 +190,8 @@
     </div>
   </article>
 </section>
+<%# 업체별 배너 광고: 화면 아래에 붙음 (진행 중인 배너가 있을 때만) %>
+<%- include('partials/banner', { banners, bannerClass: 'is-bottom' }) %>
 <script src="/js/store.js?v=<%= assetV %>" defer></script>
 <% if (live && !locked) { /* 도우미는 조건을 채운 회원만 */ %>
 <script src="/js/store-helper.js?v=<%= assetV %>" defer></script>

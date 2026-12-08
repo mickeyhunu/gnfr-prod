@@ -1,0 +1,62 @@
+<%# 배너 광고 화면별 미리보기: 홈 · 숲 · 실시간강남 목록 · 가게 화면을 작게 그려 배너 칸에 이미지를 넣어 보여 줌
+    locals: img (이미지 주소, 없으면 빈 칸) · place (처음 보여 줄 화면) · storeName (가게 화면 이름)
+    탭 전환·고른 파일 바로 보기는 public/js/app.js initPage ([data-bn-preview]) %>
+<%
+  const pvImg = locals.img || '';
+  const pvPlace = ['home', 'forest', 'live', 'store'].includes(locals.place) ? locals.place : 'home';
+  const pvTabs = [['home', '홈'], ['forest', '숲'], ['live', '실시간강남'], ['store', '가게 화면']];
+  const pvBanner = function (extra) {
+    return '<div class="bnp-banner' + (extra || '') + (pvImg ? '' : ' is-empty') + '"><img data-bnp-img src="' + (pvImg ? String(pvImg).replace(/"/g, '&quot;') : 'data:,') + '" alt=""><em>이미지를 고르면 여기에 보여요</em><span>AD</span></div>';
+  };
+  const pvCards = function (n) { let h = ''; for (let i = 0; i < n; i++) h += '<div class="bnp-card"><i></i><i></i><i></i></div>'; return h; };
+  const pvTop = '<div class="bnp-site"><b></b><span>강남의숲</span></div>';
+  const pvTabbar = '<div class="bnp-tabbar"><i></i><i></i><i></i><i></i><i></i></div>';
+%>
+<div class="bnp" data-bn-preview>
+  <div class="bnp-tabs" role="tablist" aria-label="미리볼 화면">
+    <% pvTabs.forEach(function (t) { const on = t[0] === pvPlace; %>
+      <button type="button" class="bnp-tab<%= on ? ' on' : '' %>" role="tab" aria-selected="<%= on %>" data-bnp-tab="<%= t[0] %>"><%= t[1] %></button>
+    <% }) %>
+  </div>
+  <div class="bnp-phone" aria-hidden="true">
+    <div class="bnp-screen" data-bnp-screen="home"<%= pvPlace === 'home' ? '' : ' hidden' %>>
+      <%- pvTop %>
+      <div class="bnp-body">
+        <%- pvBanner() %>
+        <div class="bnp-welcome"><i></i><i></i></div>
+        <p class="bnp-h">요즘 인기 글</p>
+        <%- pvCards(3) %>
+      </div>
+      <%- pvTabbar %>
+    </div>
+    <div class="bnp-screen" data-bnp-screen="forest"<%= pvPlace === 'forest' ? '' : ' hidden' %>>
+      <%- pvTop %>
+      <div class="bnp-chips"><i class="on">전체</i><i>핫</i><i>자유</i><i>질문</i><i>후기</i></div>
+      <div class="bnp-body">
+        <%- pvBanner() %>
+        <%- pvCards(4) %>
+      </div>
+      <%- pvTabbar %>
+    </div>
+    <div class="bnp-screen" data-bnp-screen="live"<%= pvPlace === 'live' ? '' : ' hidden' %>>
+      <%- pvTop %>
+      <div class="bnp-chips"><i>전체</i><i class="on" data-bnp-cat><%= locals.category || '업종' %></i><i>…</i></div>
+      <div class="bnp-body">
+        <%- pvBanner() %>
+        <% for (let i = 0; i < 3; i++) { %><div class="bnp-store"><b></b><div><i></i><i></i></div></div><% } %>
+      </div>
+      <%- pvTabbar %>
+    </div>
+    <div class="bnp-screen is-dark" data-bnp-screen="store"<%= pvPlace === 'store' ? '' : ' hidden' %>>
+      <div class="bnp-chatbar"><span>‹</span><b></b><strong data-bnp-store><%= locals.storeName || '가게 이름' %></strong></div>
+      <div class="bnp-chattabs"><i class="on">실시간</i><i>도우미</i><i>가게정보</i></div>
+      <div class="bnp-body">
+        <div class="bnp-msg"><i></i><i></i><i></i></div>
+        <div class="bnp-msg"><i></i><i></i></div>
+        <div class="bnp-msg"><i></i><i></i><i></i></div>
+      </div>
+      <%- pvBanner(' is-bottom') %>
+    </div>
+  </div>
+  <p class="hint bnp-note">실제 화면보다 작게 그린 모습이에요. 배너는 가로:세로 5:1 칸에 꽉 차게 보이고, 비율이 다르면 가운데를 잘라요.</p>
+</div>

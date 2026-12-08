@@ -1,0 +1,11 @@
+<%# 공통 뒤로가기 줄: 아래 탭 바의 다섯 화면(실시간강남·숲·홈·광고·마이페이지)을 뺀 모든 화면 맨 위
+    누르면 늘 이전 화면으로 (브라우저 뒤로가기와 같음, app.js [data-back])
+    locals: back (이전 화면이 없을 때만 갈 곳: 새 탭으로 연 화면 등), title (가운데 제목), backLabel (읽어 주는 이름, 기본 '뒤로'),
+            right (오른쪽에 넣을 HTML, 없으면 빈 칸으로 제목을 가운데에) %>
+<header class="bar">
+  <a href="<%= back %>" class="icon-btn" aria-label="<%= locals.backLabel || '뒤로' %>" data-back>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+  </a>
+  <span class="bar-title"><%= title %></span>
+  <% if (locals.right) { %><%- right %><% } else { %><span class="icon-btn" aria-hidden="true"></span><% } %>
+</header>

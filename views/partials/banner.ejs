@@ -1,0 +1,19 @@
+<%# 배너 광고 칸: 진행 중인 배너가 있을 때만 나옴 (services/banners.js forPlace)
+    여러 개면 옆으로 넘겨 볼 수 있고 5초마다 다음 것으로 (public/js/app.js initPage) %>
+<% if (locals.banners && banners.length) { %>
+<aside class="banner<%= locals.bannerClass ? ' ' + bannerClass : '' %>" aria-label="광고" data-banner="<%= banners.map(function (b) { return b.id; }).join('-') %>">
+  <div class="banner-track" data-banner-track>
+    <% banners.forEach(function (b, i) { %>
+      <% if (b.href) { %>
+        <a class="banner-slide" href="<%= b.href %>"<%- b.external ? ' target="_blank" rel="noopener sponsored"' : '' %>><img src="<%= b.img %>" alt="<%= b.title %>"<%- i ? ' loading="lazy"' : '' %> decoding="async"></a>
+      <% } else { %>
+        <div class="banner-slide"><img src="<%= b.img %>" alt="<%= b.title %>"<%- i ? ' loading="lazy"' : '' %> decoding="async"></div>
+      <% } %>
+    <% }) %>
+  </div>
+  <span class="banner-ad" aria-hidden="true">AD</span>
+  <% if (banners.length > 1) { %>
+    <span class="banner-dots" aria-hidden="true"><% banners.forEach(function (b, i) { %><i<%- i ? '' : ' class="on"' %>></i><% }) %></span>
+  <% } %>
+</aside>
+<% } %>

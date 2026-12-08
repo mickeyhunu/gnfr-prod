@@ -1,4 +1,5 @@
 <%- include('partials/head', { title }) %>
+<%- include('partials/back-bar', { back: backHref, backLabel, title: '가계부' }) %>
 <%# 가계부 하루 (routes/ledger.js): 수입기록부(수입·지출 항목 금액) / 메모(그날 메모장)
     여성 회원(withRooms)은 메모 탭에 진행한 방(방번호·구좌·메모) 기록도 같이: 나중에 나올 기능과 이어 쓸 기록
     수입기록부·메모는 public/js/ledger.js 가 '저장하기' 로 저장 (두 탭에 적다 만 것도 같이). 진행한 방은 폼으로 바로 저장 %>
@@ -10,7 +11,7 @@
 
   <div class="lg-card">
     <div class="lg-day-head">
-      <a class="lgc-nav-btn" aria-label="<%= backLabel %>" href="<%= backHref %>"><%- icon.left %></a>
+      <span class="lgc-nav-btn" aria-hidden="true"></span><%# 뒤로가기는 맨 위 공통 줄(back-bar)에 %>
       <span class="lg-day-title"><%= dayTitle %></span>
       <span class="lgc-nav-btn" aria-hidden="true"></span>
     </div>

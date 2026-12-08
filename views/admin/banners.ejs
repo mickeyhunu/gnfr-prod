@@ -1,0 +1,116 @@
+<%- include('../partials/admin-top', { title, adminTab }) %>
+<%
+  const STATE_TAG = { live: 'live', soon: 'warn', pending: 'warn', rejected: 'hot', off: 'muted', taken: 'muted', ended: 'muted' };
+  const waiting = list.filter(function (b) { return b.state === 'pending'; }).length;
+  const editing = Boolean(form && form.id); // 배너는 회원이 신청. 운영자는 고치기만 (새로 만들기 없음)
+%>
+  <div class="admin-head-row">
+    <h2>배너 광고</h2>
+  </div>
+  <% if (waiting) { %><p class="notice warn">회원이 신청한 배너 <b><%= waiting %></b>개가 승인을 기다려요. 목록 맨 위에 있어요.</p><% } %>
+  <p class="hint">회원은 내 정보 › 배너 광고 신청에서 신청해요. 승인해야 보여요. 홈 · 숲 · 실시간강남 목록 · 업체별(가게 화면) 위쪽에 보여요. 진행 중인 배너가 없으면 그 자리는 화면에 나오지 않아요. 한 자리에 여러 개가 진행 중이면 넘겨 가며 보여요.</p>
+
+  <% if (editing) { %>
+  <%# 이미지 첨부 폼: 화면 이동 없이 보내는 softNav 대신 보통 제출 (app.js 가 multipart 폼은 건너뜀) %>
+  <form class="admin-form" id="banner-form" method="post" action="/admin/banners/save" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <% if (editing) { %><input type="hidden" name="id" value="<%= form.id %>"><% } %>
+    <h3 class="banner-form-title">배너 고치기 <span class="hint">#<%= form.id %></span></h3>
+    <div class="admin-form-grid">
+      <label><span>자리 <b class="req">필수</b></span>
+        <select name="place" data-banner-place required>
+          <% Object.keys(places).forEach(function (k) { %><option value="<%= k %>"<%= form.place === k ? ' selected' : '' %>><%= places[k] %></option><% }) %>
+        </select>
+      </label>
+      <label data-banner-store<%= form.place === 'store' ? '' : ' hidden' %>><span>가게 <b class="req">필수</b></span>
+        <select name="store_id" data-store-pick>
+          <option value="">가게 고르기</option>
+          <% (function () { var cur = null; stores.forEach(function (s) { if (s.category !== cur) { if (cur !== null) { %></optgroup><% } cur = s.category; %><optgroup label="<%= s.category %>"><% } %><option value="<%= s.id %>" data-name="<%= s.name %>"<%= String(form.store_id) === String(s.id) ? ' selected' : '' %>><%= s.category %> · <%= s.name %></option><% }); if (cur !== null) { %></optgroup><% } })(); %>
+        </select>
+      </label>
+      <label data-banner-cat<%= form.place === 'live' ? '' : ' hidden' %>><span>업종 <b class="req">필수</b></span>
+        <select name="category">
+          <option value="">업종 고르기</option>
+          <% categories.forEach(function (c) { %><option value="<%= c %>"<%= form.category === c ? ' selected' : '' %>><%= c %></option><% }) %>
+          <% if (form.category && !categories.includes(form.category)) { %><option value="<%= form.category %>" selected><%= form.category %> (지금 목록에 없음)</option><% } %>
+        </select>
+      </label>
+      <label class="wide"><span>배너 이름 <b class="req">필수</b></span>
+        <input name="title" value="<%= form.title %>" maxlength="60" placeholder="예: 12월 OO 이벤트 (이미지 설명으로도 쓰여요)" required>
+      </label>
+      <label class="wide"><span>배너 이미지</span>
+        <input type="file" name="image" accept="image/jpeg,image/png,image/webp">
+        <small class="hint">가로로 긴 이미지 (권장 1200×240, 5:1). jpg · png · webp, 5MB까지 · 안 고르면 지금 이미지 그대로</small>
+      </label>
+      <% if (form.img) { %><div class="wide banner-now"><img src="<%= form.img %>" alt="지금 이미지"></div><% } %>
+      <label class="wide"><span>누르면 갈 주소</span>
+        <input name="link_url" value="<%= form.link_url %>" maxlength="300" inputmode="url" placeholder="https://... 또는 /ads/12 (비우면 눌러도 안 움직임)">
+      </label>
+      <label><span>시작 (한국 시간) <b class="req">필수</b></span>
+        <input type="datetime-local" name="starts" value="<%= form.starts %>" required>
+      </label>
+      <label><span>끝 (한국 시간) <b class="req">필수</b></span>
+        <input type="datetime-local" name="ends" value="<%= form.ends %>" required>
+      </label>
+      <label class="check wide">
+        <input type="checkbox" name="is_active" value="1" <%= form.is_active ? 'checked' : '' %>> 켜기 (끄면 기간 안이어도 안 보임)
+      </label>
+    </div>
+    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <div class="admin-actions">
+      <button type="submit" class="btn-primary">저장</button>
+      <a href="/admin/banners" class="btn-sm admin-btn-link">취소</a>
+    </div>
+  </form>
+  <% } %>
+
+  <h3 class="banner-list-title">배너 목록 <span class="hint"><%= list.length %>개</span></h3>
+  <% if (!list.length) { %><p class="empty-sm">신청된 배너가 없어요.</p><% } %>
+  <div class="admin-list">
+    <% list.forEach(function (b) { %>
+      <div class="admin-row banner-row<%= b.state === 'live' ? '' : ' is-off' %>">
+        <img class="banner-row-img" src="<%= b.img %>" alt="" loading="lazy">
+        <div class="banner-row-main">
+          <p class="banner-row-title">
+            <span class="tag <%= STATE_TAG[b.state] %>"><%= stateLabel[b.state] %></span>
+            <strong><%= b.title %></strong>
+          </p>
+          <p class="banner-row-meta"><%= places[b.place] %><%= b.storeName ? ' · ' + b.storeName : '' %><%= b.place === 'live' ? ' · ' + (b.category || '업종 없음') : '' %> · <%= kst(b.starts_at) %> ~ <%= kst(b.ends_at) %></p>
+          <% if (b.link_url) { %><p class="banner-row-meta banner-row-link"><%= b.link_url %></p><% } %>
+          <p class="banner-row-meta"><%= b.user_id ? '신청: 회원 #' + b.user_id + ' · ' + kst(b.created_at) : '운영자가 올림' %></p>
+          <% if (b.state === 'rejected' && b.status_note) { %><p class="banner-row-meta">반려 사유: <%= b.status_note %></p><% } %>
+          <details class="banner-pv"<%= b.state === 'pending' ? ' open' : '' %>>
+            <summary>화면별 미리보기</summary>
+            <%- include('../partials/banner-preview', { img: b.img, place: b.place, storeName: b.storeName, category: b.category }) %>
+          </details>
+          <% if (b.state === 'pending') { %>
+          <div class="admin-actions">
+            <form method="post" action="/admin/banners/<%= b.id %>/approve">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn-sm">승인</button>
+            </form>
+            <form method="post" action="/admin/banners/<%= b.id %>/reject" class="banner-reject">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input name="reason" maxlength="200" placeholder="반려 사유 (신청자에게 보여요)" aria-label="반려 사유" required>
+              <button type="submit" class="btn-sm danger">반려</button>
+            </form>
+          </div>
+          <% } %>
+          <div class="admin-actions">
+            <a href="/admin/banners?edit=<%= b.id %>#banner-form" class="btn-sm admin-btn-link">고치기</a>
+            <form method="post" action="/admin/banners/<%= b.id %>/active">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="hidden" name="active" value="<%= b.is_active ? '0' : '1' %>">
+              <button type="submit" class="btn-sm"><%= b.is_active ? '끄기' : '켜기' %></button>
+            </form>
+            <form method="post" action="/admin/banners/<%= b.id %>/delete" data-confirm="이 배너를 지울까요? 이미지도 함께 지워져요.">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn-sm danger">지우기</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</main>
+<%- include('../partials/foot') %>

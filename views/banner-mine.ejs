@@ -1,0 +1,46 @@
+<%- include('partials/head', { title }) %>
+<%- include('partials/back-bar', { back: '/me', title: '내 배너 광고' }) %>
+<%# 내 광고(ad-mine.ejs)와 같은 모양: 위 머리(제목·개수·신청 버튼) + 카드 목록 %>
+<main class="list">
+  <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+  <div class="mine-head">
+    <div>
+      <p class="mine-quota">심사 중·게시 중 <b><%= active %></b> / <%= limit %>개</p>
+    </div>
+    <% if (active < limit) { %><a href="/banners/new" class="btn-pill">배너 광고 신청</a><% } %>
+  </div>
+  <% if (active >= limit) { %><p class="hint mine-full">배너는 <%= limit %>개까지 걸 수 있어요. 하나를 내리거나 신청을 취소하면 새로 신청할 수 있어요.</p><% } %>
+
+  <% if (!list.length) { %><p class="empty">신청한 배너 광고가 없어요.</p><% } %>
+
+  <div class="ad-list">
+    <% list.forEach(function (b) { %>
+      <article class="ad-card mine banner-mine-card">
+        <div class="ad-meta">
+          <span class="ad-status s-<%= b.state %>"><%= stateLabel[b.state] %></span>
+          <span><%= places[b.place] %><%= b.storeName ? ' · ' + b.storeName : '' %><%= b.place === 'live' && b.category ? ' · ' + b.category : '' %></span>
+          <span><%= h.timeAgo(b.created_at) %> 신청</span>
+        </div>
+        <span class="ad-title"><%= b.title %></span>
+        <% if (b.img) { %><img class="banner-mine-img" src="<%= b.img %>" alt="" loading="lazy"><% } %>
+        <span class="ad-biz"><%= kst(b.starts_at).slice(0, 10) %> ~ <%= kst(b.ends_at).slice(0, 10) %><%= b.link_url ? ' · ' + b.link_url : '' %></span>
+        <% if (b.state === 'rejected' && b.status_note) { %><p class="ad-note">반려 사유: <%= b.status_note %></p><% } %>
+        <% if (b.state === 'off') { %><p class="ad-note">운영자가 잠시 내려 둔 배너예요.</p><% } %>
+        <div class="ad-mine-actions">
+          <% if (b.status === 'pending' || (b.status === 'approved' && b.state !== 'ended')) { %>
+            <form method="post" action="/banners/<%= b.id %>/end" data-confirm="<%= b.status === 'pending' ? '신청을 취소할까요?' : '이 배너를 내릴까요? 다시 올리려면 새로 신청해야 해요.' %>">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn-sm danger"><%= b.status === 'pending' ? '신청 취소' : '배너 내리기' %></button>
+            </form>
+          <% } else { %>
+            <form method="post" action="/banners/<%= b.id %>/delete" data-confirm="목록에서 지울까요?">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn-sm">지우기</button>
+            </form>
+          <% } %>
+        </div>
+      </article>
+    <% }) %>
+  </div>
+</main>
+<%- include('partials/foot') %>

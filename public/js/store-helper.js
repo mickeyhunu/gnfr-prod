@@ -408,14 +408,11 @@
         name.setAttribute('aria-label', '구좌명');
         name.setAttribute('autocomplete', 'off');
         li.appendChild(name);
-        var sel = mk('select', 'hp-hist-n' + (r.n ? '' : ' is-ting'));
-        sel.setAttribute('aria-label', '개수');
-        countOptions(r.n).forEach(function (n) {
-          var o = mk('option', null, nTxt(n));
-          o.value = String(n);
-          if (Math.abs(n - r.n) < 0.01) o.selected = true;
-          sel.appendChild(o);
-        });
+        // 개수: 0~20개라 기본 select 대신 높이 제한 있는 목록(nPop)
+        var sel = mk('button', 'hp-hist-n' + (r.n ? '' : ' is-ting'), nTxt(r.n));
+        sel.type = 'button';
+        sel.setAttribute('aria-label', '개수 ' + nTxt(r.n));
+        sel.setAttribute('aria-haspopup', 'listbox');
         li.appendChild(sel);
         var hj = mk('button', 'hp-jm' + (r.jm ? ' is-on' : ''), '지명');
         hj.type = 'button';
@@ -442,8 +439,9 @@
       var jmFull = done.reduce(function (sm, r) { return sm + (r.jm ? Math.floor((Number(r.n) || 0) + 1e-9) : 0); }, 0);
       timersEl.appendChild(mk('p', 'hp-hist-sum', '오늘 총 ' + totTxt(done) + (jmFull ? ' · 지명 ' + jmFull + '개' : '') + ' · ' + done.length + '방'));
       if (known) {
-        // 출근비는 이 가게에서 하루 한 번
-        var fee = feeOf(tcOf());
+        // 출근비는 이 가게에서 하루 한 번. 오늘 개수가 0(전부 팅)이면 빠지지 않음
+        var dayN = done.reduce(function (sm, r) { return sm + (Number(r.n) || 0); }, 0);
+        var fee = dayN > 0 ? feeOf(tcOf()) : 0;
         var parts = '티씨 ' + r1(tot) + '만' + (jmTot ? ' + 지명비 ' + r1(jmTot) + '만' : '') + (fee ? ' − 출근비 ' + fee + '만' : '');
         var many = jmTot || fee;
         timersEl.appendChild(mk('p', 'hp-hist-won-sum', parts + (many ? ' = ' + won(r1(tot + jmTot - fee)) : '원') + (known < done.length ? ' (티씨 없는 방 빼고)' : '')));
@@ -451,6 +449,62 @@
     }
   };
   // 끝난 방 고치기: 방번호·구좌명은 입력을 마치면(엔터·바깥 누름), 개수는 고르자마자 저장
+  // ── 끝난 방 개수 고르기: 버튼 아래 목록 (높이 제한, 스크롤) ──
+  //   현황판·끝난 방 목록이 스크롤 상자라 잘리지 않게 body에 fixed로 띄움
+  var nPop = null;
+  var closeNPop = function () {
+    if (!nPop) return;
+    nPop.el.remove();
+    nPop.btn.setAttribute('aria-expanded', 'false');
+    nPop = null;
+  };
+  var openNPop = function (btn) {
+    closeNPop();
+    var row = btn.closest('.hp-hist-row');
+    var id = row && row.getAttribute('data-log-id');
+    var cur = loadLog().filter(function (r) { return r.id === id; })[0];
+    if (!cur) return;
+    var ul = mk('ul', 'hp-n-pop');
+    ul.setAttribute('role', 'listbox');
+    ul.setAttribute('aria-label', '개수');
+    var on = null;
+    countOptions(cur.n).forEach(function (n) {
+      var li = mk('li', 'hp-n-opt' + (n ? '' : ' is-ting'), nTxt(n));
+      li.setAttribute('role', 'option');
+      li.setAttribute('data-n', String(n));
+      var hit = Math.abs(n - cur.n) < 0.01;
+      li.setAttribute('aria-selected', hit ? 'true' : 'false');
+      if (hit) { li.classList.add('is-on'); on = li; }
+      ul.appendChild(li);
+    });
+    document.body.appendChild(ul);
+    var b = btn.getBoundingClientRect();
+    var h = ul.offsetHeight;
+    var below = window.innerHeight - b.bottom - 8;
+    ul.style.top = (below >= h || below >= b.top ? b.bottom + 4 : Math.max(8, b.top - h - 4)) + 'px';
+    ul.style.left = Math.max(8, Math.min(b.right - ul.offsetWidth, window.innerWidth - ul.offsetWidth - 8)) + 'px';
+    if (on) ul.scrollTop = on.offsetTop - (ul.clientHeight - on.offsetHeight) / 2;
+    btn.setAttribute('aria-expanded', 'true');
+    nPop = { el: ul, btn: btn, id: id };
+    ul.addEventListener('click', function (e) {
+      var o = e.target.closest('.hp-n-opt');
+      if (!o) return;
+      var v = Number(o.getAttribute('data-n'));
+      var a = loadLog();
+      a.forEach(function (r) { if (r.id === nPop.id) r.n = v; });
+      saveLog(a);
+      closeNPop();
+      paintTotal();
+    });
+  };
+  window.page.on(document, 'pointerdown', function (e) {
+    if (nPop && !nPop.el.contains(e.target) && !nPop.btn.contains(e.target)) closeNPop();
+  });
+  window.page.on(document, 'keydown', function (e) { if (e.key === 'Escape') closeNPop(); });
+  window.page.on(window, 'resize', closeNPop);
+  window.page.on(timersEl, 'scroll', closeNPop, true);
+  window.page.cleanup(closeNPop);
+
   window.page.on(timersEl, 'change', function (e) {
     var tk = e.target.getAttribute('data-tc');
     if (tk) {
@@ -503,6 +557,8 @@
       paintTimers();
       return;
     }
+    var nb = e.target.closest('button.hp-hist-n');
+    if (nb) { if (nPop && nPop.btn === nb) closeNPop(); else openNPop(nb); return; }
     var jmb = e.target.closest('.hp-jm');
     if (jmb) {
       var hr = jmb.closest('.hp-hist-row');
@@ -602,7 +658,7 @@
     cur = rows;
     emptyEl.hidden = rows.length > 0;
     emptyEl.textContent = got ? '지금 돌 방이 없어요.' : '돌 방이 적힌 초이스 글이 아직 없어요.';
-    srcEl.textContent = got ? '기준 글 · ' + got.when + ' · ' + (rows.length ? rows.length + '방' : '돌 방 없음') : '';
+    srcEl.textContent = got ? '최신 · ' + got.when + ' · ' + (rows.length ? rows.length + '방' : '돌 방 없음') : '';
     resetBtn.hidden = !rows.length;
     listEl.textContent = '';
     var ghostsAfter = function (key) {
@@ -734,7 +790,7 @@
   // 고를 수 있는 개수: 팅 · 0.5 · 1 · 그 뒤로 매시간 +0.2 · +0.5 · +1
   var countOptions = function (maxN) {
     var opts = [0, 0.5, 1];
-    for (var h = 1; h < Math.max(8, Math.ceil(maxN) + 1); h++) opts.push(h + 0.2, h + 0.5, h + 1);
+    for (var h = 1; h < Math.max(20, Math.ceil(maxN || 0) + 1); h++) opts.push(h + 0.2, h + 0.5, h + 1);
     return opts.map(function (n) { return Math.round(n * 10) / 10; });
   };
 

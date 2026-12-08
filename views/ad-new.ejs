@@ -7,13 +7,7 @@
   const fmtBizNo = (n) => { const d = String(n || '').replace(/[^0-9]/g, ''); return d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 5) + '-' + d.slice(5) : d; };
   const fileAccept = 'image/jpeg,image/png,image/webp,application/pdf';
 %>
-<header class="bar">
-  <a href="<%= edit ? '/ads/mine' : '/ads' %>" class="icon-btn" aria-label="<%= edit ? '내 광고로' : '목록으로' %>">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-  </a>
-  <span class="bar-title"><%= edit ? '광고 수정' : '광고 등록' %></span>
-  <span class="icon-btn" aria-hidden="true"></span>
-</header>
+<%- include('partials/back-bar', { back: edit ? '/ads/mine' : '/ads', title: edit ? '광고 수정' : '광고 등록' }) %>
 
 <main class="ad-form-wrap">
   <% if (edit) { %>

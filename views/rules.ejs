@@ -1,11 +1,5 @@
 <%- include('partials/head', { title, bodyClass: 'white' }) %>
-<header class="bar">
-  <a href="<%= user ? '/me' : '/start' %>" class="icon-btn" aria-label="뒤로">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-  </a>
-  <span class="bar-title">운영 규칙</span>
-  <span class="icon-btn" aria-hidden="true"></span>
-</header>
+<%- include('partials/back-bar', { back: user ? '/me' : '/start', title: '운영 규칙' }) %>
 <main class="rules-page">
   <section>
     <h2>19세 미만 이용 불가</h2>

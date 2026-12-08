@@ -1,11 +1,11 @@
 <%- include('partials/head', { title }) %>
+<%- include('partials/back-bar', { back: '/me', title: '내 광고' }) %>
 <% const statusLabel = { pending: '심사 중', approved: '게시 중', rejected: '반려', suspended: '게시 중단', ended: '내림' }; %>
 <main class="list">
   <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
   <% const active = list.filter(function (a) { return a.status === 'pending' || a.status === 'approved'; }).length; %>
   <div class="mine-head">
     <div>
-      <h2>내 광고</h2>
       <p class="mine-quota">심사 중·게시 중 <b><%= active %></b> / <%= limit %>개</p>
     </div>
     <% if (active < limit) { %><a href="/ads/new" class="btn-pill">광고 신청</a><% } %>

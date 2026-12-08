@@ -366,3 +366,28 @@ CREATE TABLE IF NOT EXISTS ledger_settings (
   CONSTRAINT fk_ledger_settings_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB
 ;
+
+-- 배너 광고: 회원이 신청, 운영자가 승인. 자리(place) = home 홈 / forest 숲 / live 실시간강남 목록(category = 업종별) / store 업체별(store_id = 챗봇 DB storeNo)
+--   회원이 직접 신청(지금은 무료) → 운영자 승인(status approved) 뒤에 보임
+--   진행 중 = 승인 + 켜짐(is_active) + 시작 시각 지남 + 끝 시각 전. 진행 중인 배너가 없으면 그 자리는 안 보임
+CREATE TABLE IF NOT EXISTS banners (
+  id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  place      ENUM('home','forest','live','store') NOT NULL,
+  store_id   INT UNSIGNED NULL,
+  category   VARCHAR(30)  NULL,          -- 실시간강남 배너의 업종 (그 업종 목록에서만 보임, '전체' 에서는 모두)
+  title      VARCHAR(60)  NOT NULL,
+  image      VARCHAR(40)  NOT NULL,
+  link_url   VARCHAR(300) NULL,
+  starts_at  DATETIME     NOT NULL,
+  ends_at    DATETIME     NOT NULL,
+  is_active  TINYINT(1)   NOT NULL DEFAULT 1,
+  user_id    INT UNSIGNED NULL,          -- 회원이 신청한 배너 (운영자가 올린 건 NULL)
+  status     ENUM('pending','approved','rejected','ended') NOT NULL DEFAULT 'approved',
+  status_note VARCHAR(200) NULL,         -- 반려 사유
+  approved_at DATETIME    NULL,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_banners_place (place, store_id, ends_at),
+  KEY idx_banners_cat (place, category, ends_at),
+  KEY idx_banners_user (user_id, status),
+  KEY idx_banners_status (status)
+) ENGINE=InnoDB;

@@ -6,10 +6,12 @@
     reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     inquiry: '<path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
     ad: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+    banner: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h6"/>',
   };
   const AD_TEXT = { approved: '게시됐어요', rejected: '반려됐어요', suspended: '게시가 중단됐어요' };
 %>
 <% const canReadAll = type ? unread[type] : unreadAll; %>
+<%- include('partials/back-bar', { back: '/', title: '알림' }) %>
 <header class="top">
   <div class="top-row">
     <nav class="chips" aria-label="알림 종류">
@@ -35,7 +37,7 @@
   <ul class="notif-list">
     <% items.forEach(function (n) { const unreadOne = !n.read_at; %>
       <li>
-        <a href="/notifications/<%= n.id %>" class="notif notif-<%= n.type %><%= n.type === 'ad' ? ' ad-' + n.event : '' %><%= unreadOne ? ' unread' : '' %>">
+        <a href="/notifications/<%= n.id %>" class="notif notif-<%= n.type %><%= n.type === 'ad' || n.type === 'banner' ? ' ad-' + n.event : '' %><%= unreadOne ? ' unread' : '' %>">
           <span class="notif-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><%- ICONS[n.type] || ICONS.comment %></svg>
           </span>
@@ -51,6 +53,9 @@
               <span>문의 <b>「<%= n.inquiry_title || '삭제된 문의' %>」</b>에 답변이 달렸어요.</span>
             <% } else if (n.type === 'ad') { %>
               <span><b>「<%= n.ad_title || n.business_name || '내 광고' %>」</b> 광고가 <%= AD_TEXT[n.event] || '바뀌었어요' %>.</span>
+              <% if (n.note) { %><span class="notif-body">사유: <%= n.note %></span><% } %>
+            <% } else if (n.type === 'banner') { %>
+              <span><b>「<%= n.banner_title || '내 배너' %>」</b> 배너 광고가 <%= { approved: '승인됐어요', rejected: '반려됐어요' }[n.event] || '바뀌었어요' %>.</span>
               <% if (n.note) { %><span class="notif-body">사유: <%= n.note %></span><% } %>
             <% } %>
             <span class="notif-time"><%= h.timeAgo(n.created_at) %><% if (unreadOne) { %> · <em>새 알림</em><% } %></span>
