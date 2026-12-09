@@ -12,13 +12,8 @@
     { key: 'users', href: '/admin/users', label: '회원' },
   ];
 %>
-<header class="bar">
-  <a href="/" class="icon-btn" aria-label="사이트로 돌아가기">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-  </a>
-  <span class="bar-title">관리자</span>
-  <span class="icon-btn" aria-hidden="true"></span>
-</header>
+<%# 뒤로: 이전 화면으로. 이전 화면이 없을 때만 back(기본 사이트 첫 화면)으로 %>
+<%- include('back-bar', { back: locals.back || '/', backLabel: locals.back ? '뒤로' : '사이트로 돌아가기', title: locals.barTitle || '관리자' }) %>
 <header class="top admin-tabs">
   <div class="top-row">
     <nav class="chips" aria-label="관리 메뉴">

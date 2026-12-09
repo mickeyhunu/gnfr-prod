@@ -58,6 +58,12 @@
       .replace(/(\d[ㄱ-ㅎ]*)(?=[가-힣])/, '$1 ') // 인원 | 담당자
       .trim();
   };
+  // 인원 칸 표기 → 방 종류: ㅇㅎㅃ2 = 일행방 (ㅃ 보다 먼저) · ㅃ1 / 3ㅃ = 빵꾸방 · 4 / 3ㅅ = 신규방
+  var tokKind = function (n) {
+    if (/ㅇㅎㅃ/.test(n)) return 'group';
+    if (/ㅃ/.test(n)) return 'ppk';
+    return 'new';
+  };
   var parse = function (text) {
     var mode = 'room'; // room: 맞출방 · wing: 날개초이스 · skip: 지명(안 돎)
     var rows = [];
@@ -89,7 +95,9 @@
         if (row.count == null && n.indexOf('.') < 0 && /^[ㄱ-ㅎa-z]*\d+[ㄱ-ㅎ명]*$/i.test(n)) {
           row.count = parseInt(n.replace(/\D/g, ''), 10);
           if (/a/i.test(n)) row.abec = true; // a5 = 아베크 5명
+          row.tok = tokKind(n);
         }
+        else if (n === 'ㅅㅅ') row.full = true; // 방이 다 참 → 순번에서 빠지는 중
         else if (n === 'ㄷㅊ') row.dc = true;
         else if (n === 'ㄷㄱ') row.wait = true;
         else if (/^p+(\d.*)?$/i.test(n)) row.ppp = true; // "pp", "pp10:34"
@@ -116,22 +124,69 @@
     });
   };
   // 실시간 탭에서 가장 최근 초이스 글 (방이 다 빠졌으면 빈 목록 — 예전 글로 돌아가지 않음)
-  var latest = function () {
-    var arts = talk.querySelectorAll('[data-talk-id]');
-    for (var i = arts.length - 1; i >= 0; i--) {
-      var tx = arts[i].querySelector('.chat-text');
+  //   글마다 뽑은 방 목록은 글 id 로 기억 (글 내용은 안 바뀜)
+  var parsed = {};
+  var boardOf = function (art) {
+    var id = art.getAttribute('data-talk-id');
+    if (!parsed[id]) {
+      var tx = art.querySelector('.chat-text');
       var text = tx ? tx.textContent : '';
       var rows = parse(text);
-      if (rows.length || isBoard(text)) {
-        var day = '';
-        for (var el = arts[i].previousElementSibling; el; el = el.previousElementSibling) {
-          if (el.hasAttribute('data-talk-day')) { day = el.textContent.trim(); break; }
-        }
-        var tm = arts[i].querySelector('.chat-time');
-        return { id: arts[i].getAttribute('data-talk-id'), rows: rows, when: (day ? day + ' ' : '') + (tm ? tm.textContent.trim() : '') };
-      }
+      parsed[id] = { rows: rows, board: rows.length > 0 || isBoard(text) };
     }
-    return null;
+    return parsed[id];
+  };
+  // ── 방 종류 (신규 · 빵꾸 · 일행) ──
+  //   처음 순번에 올라왔을 때의 표기로 정하고, 그 방이 순번에서 빠질 때(ㅅㅅ 또는 목록에서 없어짐)까지 유지
+  //   → 신규방에 한 명 들어가 "ㅃ3" 이 돼도 계속 신규, 다 차서 빠졌다가 다시 올라오면 그때부터 빵꾸
+  //   초이스 글 기록(DB)이 화면에 150개까지 있으므로 오래된 글부터 다시 따라가며 정함 (어느 기기에서 봐도 같음)
+  //   화면 첫 글보다 먼저 올라와 계속 있던 방은 이 기기에 저장해 둔 종류를 이어 씀 (seen = 마지막으로 본 글 id)
+  var KIND_KEY = KEY + '.kind';
+  var roomKey = function (r) { return (r.wing ? 'w' : 'r') + r.room; };
+  var kindsOf = function (boards) {
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem(KIND_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+    var memo = {};
+    boards.forEach(function (b, bi) {
+      var here = {};
+      b.rows.forEach(function (r) {
+        var k = roomKey(r);
+        if (r.full) return; // 다 참 → 빠진 것으로 침
+        here[k] = true;
+        if (!memo[k] && bi === 0 && saved[k] && saved[k].seen >= b.id) memo[k] = saved[k].kind;
+        if (!memo[k] && r.tok) memo[k] = r.tok;
+      });
+      Object.keys(memo).forEach(function (k) { if (!here[k]) delete memo[k]; });
+    });
+    var last = boards.length ? boards[boards.length - 1] : null;
+    if (last) {
+      var keep = {};
+      Object.keys(memo).forEach(function (k) { keep[k] = { kind: memo[k], seen: last.id }; });
+      try { localStorage.setItem(KIND_KEY, JSON.stringify(keep)); } catch (e) { /* 무시 */ }
+      // 표시: ㅇㅎㅃ 표기는 언제나 일행방, 그 밖에는 기억한 종류
+      last.rows.forEach(function (r) {
+        r.kind = r.tok === 'group' ? 'group' : (memo[roomKey(r)] || null);
+      });
+    }
+  };
+  var latest = function () {
+    var arts = talk.querySelectorAll('[data-talk-id]');
+    var boards = [];
+    var lastArt = null;
+    for (var i = 0; i < arts.length; i++) {
+      var b = boardOf(arts[i]);
+      if (!b.board) continue;
+      boards.push({ id: Number(arts[i].getAttribute('data-talk-id')), rows: b.rows });
+      lastArt = arts[i];
+    }
+    if (!lastArt) return null;
+    kindsOf(boards);
+    var day = '';
+    for (var el = lastArt.previousElementSibling; el; el = el.previousElementSibling) {
+      if (el.hasAttribute('data-talk-day')) { day = el.textContent.trim(); break; }
+    }
+    var tm = lastArt.querySelector('.chat-time');
+    return { id: lastArt.getAttribute('data-talk-id'), rows: boards[boards.length - 1].rows.map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; return c; }), when: (day ? day + ' ' : '') + (tm ? tm.textContent.trim() : '') };
   };
 
   // ── 티 계산 ──
@@ -629,6 +684,10 @@
     btn.setAttribute('aria-label', on ? row.room + 'T 시간 재는 중, 위 박스로 이동' : row.room + 'T 시간 재기 시작');
   };
 
+  // 인원수 앞 방 종류 표시
+  var KIND_TXT = { new: '신규', ppk: '빵꾸', group: '일행' };
+  var kindEl = function (kind) { return mk('span', 'hp-kind is-' + kind, KIND_TXT[kind]); };
+
   var render = function () {
     var got = latest();
     var rows = got ? got.rows : [];
@@ -680,7 +739,7 @@
       // 카드 자체가 버튼: 누르면 PASS 켜고 끔 (START 버튼은 따로)
       li.setAttribute('role', 'button');
       li.setAttribute('tabindex', '0');
-      li.setAttribute('aria-label', row.room + 'T ' + row.name + (row.count != null ? ' ' + row.count + '명' : '') + ' PASS 표시');
+      li.setAttribute('aria-label', row.room + 'T ' + row.name + (row.kind ? ' ' + KIND_TXT[row.kind] + '방' : '') + (row.count != null ? ' ' + row.count + '명' : '') + ' PASS 표시');
       var top = mk('div', 'hp-top');
       var main = mk('p', 'hp-main');
       // 방번호 ㅣ 구좌명 ㅣ 인원수
@@ -690,6 +749,7 @@
       main.appendChild(mk('span', 'hp-name', row.name));
       if (row.count != null) {
         bar();
+        if (row.kind) main.appendChild(kindEl(row.kind));
         var cnt = mk('span', 'hp-cnt');
         cnt.appendChild(mk('b', null, String(row.count)));
         cnt.appendChild(mk('small', null, '명'));
@@ -727,6 +787,7 @@
     main.appendChild(mk('span', 'hp-name', r.name));
     if (r.count != null) {
       main.appendChild(mk('span', 'hp-bar', 'ㅣ'));
+      if (r.kind) main.appendChild(kindEl(r.kind));
       var cnt = mk('span', 'hp-cnt');
       cnt.appendChild(mk('b', null, String(r.count)));
       cnt.appendChild(mk('small', null, '명'));

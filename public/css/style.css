@@ -1582,6 +1582,10 @@ html.lg-sheet-open { overflow: hidden; }
 .hp-tm .hp-main { gap: 2px 4px; }
 .hp-tm .hp-start { min-width: 52px; padding: 0 8px; }
 .hp-bar { color: var(--chat-muted); font-weight: 400; }
+.hp-kind { align-self: center; margin-right: -2px; padding: 1px 5px; border-radius: 5px; font-size: 11px; font-weight: 800; white-space: nowrap; } /* 인원수 앞 방 종류 */
+.hp-kind.is-new { color: #047857; background: rgba(16, 185, 129, .18); }
+.hp-kind.is-ppk { color: #b91c1c; background: rgba(239, 68, 68, .15); }
+.hp-kind.is-group { color: #6d28d9; background: rgba(139, 92, 246, .17); }
 .hp-cnt { color: var(--chat-ink); white-space: nowrap; }
 .hp-cnt b { font-size: 20px; font-weight: 900; }
 .hp-cnt small { margin-left: 1px; font-size: 12px; font-weight: 700; }

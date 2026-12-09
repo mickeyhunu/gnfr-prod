@@ -1,5 +1,4 @@
-<%- include('../partials/admin-top', { title, adminTab }) %>
-  <p class="back-link"><a href="/admin/stores">‹ 가게 목록</a></p>
+<%- include('../partials/admin-top', { title, adminTab, back: '/admin/stores', barTitle: store.id ? '가게 수정' : '가게 추가' }) %>
   <h2><%= store.id ? '[' + store.region + '] ' + store.name + ' 수정' : '가게 추가' %></h2>
 
   <form class="admin-form" method="post" action="/admin/stores/save">
