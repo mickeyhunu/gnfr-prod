@@ -237,10 +237,10 @@ function withStats(talk, store) {
 // ── 도우미 이용 조건 (실시간은 누구나, 운영자는 바로) ──
 //   잎사귀 계급 이상: 제한 없음
 //   잎사귀 미만: 매일 게시글 1개 또는 댓글 5개 (하루는 한국 시간 오후 3시에 바뀜: LIVE_DAY_HOUR)
-//   가입하고 처음 2일(48시간)은 조건 없이 열림 (LIVE_FREE_MS)
+//   가입하고 처음 1일(24시간)은 조건 없이 열림 (LIVE_FREE_MS)
 //   채우면 세션에 기억해서 주기적으로 부르는 글 확인 때마다 세지 않음 (계급은 계속, 하루 조건은 그날만)
 const LIVE_NEED = { posts: 1, comments: 5, rank: '잎사귀' };
-const LIVE_FREE_MS = 2 * 24 * 3600e3;
+const LIVE_FREE_MS = 24 * 3600e3;
 const liveRankLevel = () => Math.max(1, config.ranks.tiers.findIndex((t) => t.name === LIVE_NEED.rank) + 1);
 const LIVE_DAY_HOUR = 15; // 한국 시간 오후 3시
 function liveDayStart(now = Date.now()) {
@@ -249,10 +249,10 @@ function liveDayStart(now = Date.now()) {
 }
 async function liveAccess(req) {
   const u = req.user;
-  // 로그인 안 한 방문자: 처음 한 번만 써 볼 수 있음 (도우미 탭을 열면 /live/helper-trial 로 '써 봄' 기록)
+  // 로그인 안 한 방문자: 처음 한 번만 써 볼 수 있음 (도우미 탭을 열면 튜토리얼과 함께 /live/helper-trial 로 '써 봄' 기록)
   if (!u) return req.session.helperTried ? { ok: false, guest: true, posts: 0, comments: 0 } : { ok: true, trial: true, posts: 0, comments: 0 };
   if (u.role === 'admin' || req.session.liveRank) return { ok: true, posts: 0, comments: 0 };
-  // 가입 후 2일은 그냥 사용 (세션에 기억하지 않음: 2일이 지나면 바로 조건 적용)
+  // 가입 후 1일은 그냥 사용 (세션에 기억하지 않음: 1일이 지나면 바로 조건 적용)
   if (u.created_at && Date.now() - new Date(u.created_at).getTime() < LIVE_FREE_MS) return { ok: true, posts: 0, comments: 0 };
   const since = liveDayStart();
   const day = since.toISOString();

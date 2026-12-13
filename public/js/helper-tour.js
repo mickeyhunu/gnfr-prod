@@ -1,0 +1,233 @@
+// 도우미 탭 - 로그인 안 한 방문자의 1회 체험 (views/store.ejs #panel-help[data-guest-trial])
+//   도우미 탭이 처음 보이면: 서버에 '써 봄' 기록(/live/helper-trial) → 실제 도우미 화면 위에 튜토리얼을 띄움
+//   튜토리얼이 끝나면 이번 방문 동안은 그대로 써 볼 수 있고, 다음에 가게 화면을 열 때부터 서버가 잠금 안내를 그림
+//   PASS·START 단계는 대상 카드에서 누르는 모습을 흉내 냄 (화면만 바꿨다 되돌림, 저장하지 않음)
+(function () {
+  'use strict';
+  var panel = document.querySelector('[data-store-panel="help"][data-guest-trial]');
+  if (!panel) return;
+
+  // 단계: 대상이 화면에 없으면(방이 없어 목록이 비었을 때 등) 그 단계는 건너뜀. 대상 없는 단계는 가운데에 띄움
+  //   demo: 대상 카드에서 보여 줄 예시 동작 (pass · start)
+  var STEPS = [
+    { sel: '.hp-list .hp-item .hp-main', title: '돌 방 목록', text: '실시간 탭의 가장 최근 초이스 글에서 돌아야 할 방만 골라 순서대로 보여줘요. 방번호ㅣ구좌명ㅣ인원 순이에요.' },
+    { sel: '.hp-list .hp-item', demo: 'pass', title: 'PASS 체크', text: '본 방은 카드를 누르면 이렇게 PASS로 바뀌어요. 한 번 더 누르면 지워져요.' },
+    { sel: '.hp-list .hp-item .hp-start', demo: 'start', title: 'START', text: '방에 들어가면 START를 눌러요. 버튼이 \'재는 중\'으로 바뀌고 현황판에서 시간을 재요.' },
+    { sel: '[data-help-total]', title: '현황판', text: '재는 중인 방과 오늘 끝난 방, 오늘 총 개수를 여기서 확인해요.' },
+    { sel: '[data-help-reset]', title: 'PASS 초기화', text: '체크한 PASS를 한 번에 지워요.' },
+    { title: '이제 써 보세요', text: '이번에는 도우미를 그대로 써 볼 수 있어요. 다음부터는 로그인해야 쓸 수 있어요.', last: true, ok: '써 보기' },
+  ];
+  var DEMO_MS = 1300; // 예시 동작: 이 간격으로 눌렀다 뗐다
+
+  var shown = function (el) { return el && !el.hidden && el.getClientRects().length > 0; };
+  var mk = function (tag, cls, txt) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    return e;
+  };
+
+  var tour = null; // { root, ring, card, tap, i, target, demo }
+  var done = false;
+
+  // ── 예시 동작 ──
+  //   pass : 카드에 PASS 표시를 켰다 껐다 (store-helper.js paintRow 와 같은 모양)
+  //   start: START 버튼을 '재는 중'으로 바꿨다 되돌림 + 카드 안에 지난 시간
+  var stopDemo = function () {
+    if (!tour || !tour.demo) return;
+    var d = tour.demo;
+    clearInterval(d.timer);
+    clearInterval(d.clock);
+    d.restore();
+    tour.demo = null;
+    tour.tap.hidden = true;
+  };
+  var tapAt = function (el) {
+    var tap = tour.tap;
+    var r = el.getBoundingClientRect();
+    tap.style.left = Math.round(r.left + r.width / 2) + 'px';
+    tap.style.top = Math.round(r.top + r.height / 2) + 'px';
+    tap.hidden = false;
+    tap.classList.remove('is-on');
+    void tap.offsetWidth; // 애니메이션 다시 시작
+    tap.classList.add('is-on');
+  };
+  var startDemo = function (kind, target, card) {
+    var d = { timer: 0, clock: 0, on: false };
+    if (kind === 'pass') {
+      var li = target;
+      var marks = li.querySelector('.hp-marks');
+      var wasPass = li.classList.contains('is-pass');
+      var oldMarks = Array.prototype.slice.call(marks.childNodes);
+      d.flip = function () {
+        d.on = !d.on;
+        var pass = d.on !== wasPass;
+        li.classList.toggle('is-pass', pass);
+        marks.textContent = '';
+        if (pass) marks.appendChild(mk('span', 'hp-wm is-pass', 'PASS'));
+        oldMarks.forEach(function (n) { if (!(n.classList && n.classList.contains('is-pass'))) marks.appendChild(n.cloneNode(true)); });
+        tapAt(li);
+      };
+      d.restore = function () {
+        li.classList.toggle('is-pass', wasPass);
+        marks.textContent = '';
+        oldMarks.forEach(function (n) { marks.appendChild(n); });
+      };
+    } else {
+      var btn = target;
+      var oldText = btn.textContent;
+      var oldCls = btn.className;
+      var line = mk('p', 'hp-tour-demo');
+      card.insertBefore(line, card.querySelector('.hp-tour-acts'));
+      var t0 = 0;
+      var paintClock = function () {
+        if (!d.on) { line.textContent = '⏱ START를 누르면 시간을 재기 시작해요'; return; }
+        var s = Math.floor((Date.now() - t0) / 1000);
+        line.textContent = '⏱ 현황판: ' + Math.floor(s / 60) + '분 ' + String(s % 60).padStart(2, '0') + '초 지남';
+      };
+      d.flip = function () {
+        d.on = !d.on;
+        if (d.on) t0 = Date.now() - 1000;
+        btn.textContent = d.on ? '재는 중' : 'START';
+        btn.className = 'hp-start' + (d.on ? ' is-on' : '');
+        tapAt(btn);
+        paintClock();
+      };
+      d.clock = setInterval(paintClock, 250);
+      d.restore = function () {
+        btn.textContent = oldText;
+        btn.className = oldCls;
+        line.remove();
+      };
+      // 켜져 있는 시간을 길게: 켜고 3번 쉬었다 끔
+      var n = 0;
+      d.tick = function () { n += 1; if (!d.on || n % 3 === 0) d.flip(); };
+    }
+    tour.demo = d;
+    setTimeout(function () {
+      if (tour && tour.demo === d) {
+        d.flip();
+        d.timer = setInterval(d.tick || d.flip, DEMO_MS);
+      }
+    }, 500);
+  };
+
+  var place = function () {
+    if (!tour) return;
+    var card = tour.card;
+    var ring = tour.ring;
+    var t = tour.target;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var w = Math.min(340, vw - 24);
+    card.style.width = w + 'px';
+    if (!t) {
+      ring.hidden = true;
+      tour.root.classList.add('is-dim');
+      card.style.left = Math.round((vw - w) / 2) + 'px';
+      card.style.top = Math.max(12, Math.round((vh - card.offsetHeight) / 2)) + 'px';
+      return;
+    }
+    tour.root.classList.remove('is-dim');
+    var r = t.getBoundingClientRect();
+    var pad = 6;
+    ring.hidden = false;
+    ring.style.left = (r.left - pad) + 'px';
+    ring.style.top = (r.top - pad) + 'px';
+    ring.style.width = (r.width + pad * 2) + 'px';
+    ring.style.height = (r.height + pad * 2) + 'px';
+    var h = card.offsetHeight;
+    var below = vh - r.bottom - pad - 12;
+    var top = below >= h ? r.bottom + pad + 10 : Math.max(12, r.top - pad - 10 - h);
+    card.style.top = Math.round(top) + 'px';
+    card.style.left = Math.round(Math.max(12, Math.min(r.left + r.width / 2 - w / 2, vw - w - 12))) + 'px';
+  };
+
+  var show = function (i) {
+    stopDemo();
+    var step = null;
+    var target = null;
+    for (; i < STEPS.length; i += 1) {
+      step = STEPS[i];
+      target = step.sel ? panel.querySelector(step.sel) : null;
+      if (!step.sel || shown(target)) break;
+    }
+    tour.i = i;
+    tour.target = target;
+    var card = tour.card;
+    card.textContent = '';
+    var real = STEPS.filter(function (s) { return !s.sel || shown(panel.querySelector(s.sel)); });
+    var n = real.indexOf(step) + 1;
+    card.appendChild(mk('p', 'hp-tour-cnt', n + ' / ' + real.length));
+    card.appendChild(mk('p', 'hp-tour-title', step.title)).id = 'hp-tour-title';
+    card.appendChild(mk('p', 'hp-tour-text', step.text));
+    var acts = mk('div', 'hp-tour-acts');
+    if (!step.last) {
+      var skip = mk('button', 'hp-tour-btn is-sub', '건너뛰기');
+      skip.type = 'button';
+      skip.setAttribute('data-tour', 'skip');
+      acts.appendChild(skip);
+    }
+    var next = mk('button', 'hp-tour-btn', step.last ? step.ok || '확인' : '다음');
+    next.type = 'button';
+    next.setAttribute('data-tour', step.last ? 'end' : 'next');
+    acts.appendChild(next);
+    card.appendChild(acts);
+    if (target) target.scrollIntoView({ block: 'center' });
+    if (step.demo && target) startDemo(step.demo, target, card);
+    place();
+    next.focus({ preventScroll: true });
+  };
+
+  var end = function () {
+    if (!tour) return;
+    stopDemo();
+    tour.root.remove();
+    tour = null;
+    document.body.classList.remove('hp-touring');
+  };
+
+  var start = function () {
+    var root = mk('div', 'hp-tour');
+    var ring = mk('div', 'hp-tour-ring');
+    var tap = mk('div', 'hp-tour-tap');
+    tap.hidden = true;
+    var card = mk('div', 'hp-tour-card');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-labelledby', 'hp-tour-title');
+    root.appendChild(ring);
+    root.appendChild(tap);
+    root.appendChild(card);
+    document.body.appendChild(root);
+    document.body.classList.add('hp-touring');
+    tour = { root: root, ring: ring, card: card, tap: tap, i: 0, target: null, demo: null };
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tour]');
+      if (!b) return;
+      if (b.getAttribute('data-tour') === 'next') show(tour.i + 1);
+      else end(); // 건너뛰기 · 써 보기
+    });
+    show(0);
+  };
+
+  // 탭이 처음 보일 때 한 번: 기록 + 튜토리얼 (목록은 store-helper.js 가 그린 뒤라 한 프레임 기다림)
+  var mo = new MutationObserver(function () { begin(); });
+  var begin = function () {
+    if (done || panel.hidden) return;
+    done = true;
+    mo.disconnect();
+    fetch('/live/helper-trial', { method: 'POST', headers: { 'X-CSRF-Token': window.csrfToken() }, credentials: 'same-origin' }).catch(function () {});
+    requestAnimationFrame(function () { requestAnimationFrame(start); });
+  };
+  mo.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+
+  window.page.on(window, 'resize', place);
+  window.page.on(window, 'scroll', place, true);
+  window.page.on(document, 'keydown', function (e) { if (tour && e.key === 'Escape') end(); });
+  window.page.cleanup(function () {
+    mo.disconnect();
+    end();
+  });
+  begin();
+})();
