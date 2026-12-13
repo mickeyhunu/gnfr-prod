@@ -1,15 +1,9 @@
 <%- include('../partials/admin-top', { title, adminTab }) %>
 <%
   const STATE_TAG = { live: 'live', soon: 'warn', pending: 'warn', rejected: 'hot', off: 'muted', taken: 'muted', ended: 'muted' };
-  const waiting = list.filter(function (b) { return b.state === 'pending'; }).length;
   const editing = Boolean(form && form.id); // 배너는 회원이 신청. 운영자는 고치기만 (새로 만들기 없음)
 %>
-  <div class="admin-head-row">
-    <h2>배너 광고</h2>
-  </div>
-  <% if (waiting) { %><p class="notice warn">회원이 신청한 배너 <b><%= waiting %></b>개가 승인을 기다려요. 목록 맨 위에 있어요.</p><% } %>
-  <p class="hint">회원은 내 정보 › 배너 광고 신청에서 신청해요. 승인해야 보여요. 홈 · 숲 · 실시간강남 목록 · 업체별(가게 화면) 위쪽에 보여요. 진행 중인 배너가 없으면 그 자리는 화면에 나오지 않아요. 한 자리에 여러 개가 진행 중이면 넘겨 가며 보여요.</p>
-
+  <section>
   <% if (editing) { %>
   <%# 이미지 첨부 폼: 화면 이동 없이 보내는 softNav 대신 보통 제출 (app.js 가 multipart 폼은 건너뜀) %>
   <form class="admin-form" id="banner-form" method="post" action="/admin/banners/save" enctype="multipart/form-data">
@@ -64,39 +58,56 @@
   </form>
   <% } %>
 
-  <h3 class="banner-list-title">배너 목록 <span class="hint"><%= list.length %>개</span></h3>
-  <% if (!list.length) { %><p class="empty-sm">신청된 배너가 없어요.</p><% } %>
-  <div class="admin-list">
-    <% list.forEach(function (b) { %>
-      <div class="admin-row banner-row<%= b.state === 'live' ? '' : ' is-off' %>">
-        <img class="banner-row-img" src="<%= b.img %>" alt="" loading="lazy">
-        <div class="banner-row-main">
-          <p class="banner-row-title">
-            <span class="tag <%= STATE_TAG[b.state] %>"><%= stateLabel[b.state] %></span>
-            <strong><%= b.title %></strong>
-          </p>
-          <p class="banner-row-meta"><%= places[b.place] %><%= b.storeName ? ' · ' + b.storeName : '' %><%= b.place === 'live' ? ' · ' + (b.category || '업종 없음') : '' %> · <%= kst(b.starts_at) %> ~ <%= kst(b.ends_at) %></p>
-          <% if (b.link_url) { %><p class="banner-row-meta banner-row-link"><%= b.link_url %></p><% } %>
-          <p class="banner-row-meta"><%= b.user_id ? '신청: 회원 #' + b.user_id + ' · ' + kst(b.created_at) : '운영자가 올림' %></p>
-          <% if (b.state === 'rejected' && b.status_note) { %><p class="banner-row-meta">반려 사유: <%= b.status_note %></p><% } %>
-          <details class="banner-pv"<%= b.state === 'pending' ? ' open' : '' %>>
+  <%# 광고 화면(views/admin/ads.ejs)과 같은 모양: 심사 → 진행 중 → 지난 것, 줄마다 접어 두고 눌러서 펼침 %>
+  <% const groups = [
+       { title: '배너 심사', intro: true, empty: '심사할 배너가 없어요.', items: list.filter(function (b) { return b.state === 'pending'; }) },
+       { title: '진행 중 · 예정인 배너', empty: '없어요.', items: list.filter(function (b) { return b.state === 'live' || b.state === 'soon'; }) },
+       { title: '꺼짐 · 끝남 · 반려된 배너', empty: '없어요.', items: list.filter(function (b) { return !['pending', 'live', 'soon'].includes(b.state); }) },
+     ]; %>
+  <% groups.forEach(function (g) { %>
+    <h2><%= g.title %><% if (g.items.length) { %> <span class="hint"><%= g.items.length %>개</span><% } %></h2>
+    <% if (g.intro) { %><p class="hint">회원은 내 정보 › 배너 광고 신청에서 신청해요. <b>승인해야 보여요.</b> 홈 · 숲 · 실시간강남 목록 · 업체별(가게 화면) 위쪽에 보이고, 진행 중인 배너가 없으면 그 자리는 화면에 나오지 않아요. 한 자리에 여러 개가 진행 중이면 넘겨 가며 보여요.</p><% } %>
+    <% if (!g.items.length) { %><p class="empty-sm"><%= g.empty %></p><% } %>
+    <div class="admin-list">
+    <% g.items.forEach(function (b) { %>
+      <details class="admin-row admin-ad admin-banner<%= b.state === 'live' || b.state === 'soon' || b.state === 'pending' ? '' : ' is-off' %>"<%= editing && String(form.id) === String(b.id) ? ' open' : '' %>>
+        <summary>
+          <span class="tag <%= STATE_TAG[b.state] %>"><%= stateLabel[b.state] %></span>
+          <span class="admin-row-title"><%= b.title %></span>
+          <span class="admin-row-side"><%= places[b.place] %><%= b.storeName ? ' · ' + b.storeName : '' %></span>
+        </summary>
+        <div class="admin-row-body">
+          <div class="meta">
+            <span>#<%= b.id %></span>
+            <% if (b.user_id) { %><a href="/admin/users?q=%23<%= b.user_id %>">신청 회원 #<%= b.user_id %></a><% } else { %><span>운영자가 올림</span><% } %>
+            <span><%= h.timeAgo(b.created_at) %> 신청</span>
+          </div>
+          <dl>
+            <dt>자리</dt><dd><%= places[b.place] %></dd>
+            <% if (b.place === 'live') { %><dt>업종</dt><dd><%= b.category || '업종 없음' %></dd><% } %>
+            <% if (b.storeName) { %><dt>가게</dt><dd><%= b.storeName %></dd><% } %>
+            <dt>기간</dt><dd><%= kst(b.starts_at) %> ~ <%= kst(b.ends_at) %></dd>
+            <dt>켜짐</dt><dd><%= b.is_active ? '켜짐' : '꺼짐' %></dd>
+            <dt>누르면 갈 주소</dt><dd><% if (b.link_url) { %><span class="admin-link"><%= b.link_url %></span><% } else { %>-<% } %></dd>
+            <% if (b.status_note) { %><dt>반려 사유</dt><dd><span class="nts-bad"><%= b.status_note %></span></dd><% } %>
+          </dl>
+          <img class="admin-cover admin-banner-img" src="<%= b.img %>" alt="배너 이미지" loading="lazy">
+          <details class="banner-pv">
             <summary>화면별 미리보기</summary>
             <%- include('../partials/banner-preview', { img: b.img, place: b.place, storeName: b.storeName, category: b.category }) %>
           </details>
-          <% if (b.state === 'pending') { %>
           <div class="admin-actions">
-            <form method="post" action="/admin/banners/<%= b.id %>/approve">
-              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button type="submit" class="btn-sm">승인</button>
-            </form>
-            <form method="post" action="/admin/banners/<%= b.id %>/reject" class="banner-reject">
-              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <input name="reason" maxlength="200" placeholder="반려 사유 (신청자에게 보여요)" aria-label="반려 사유" required>
-              <button type="submit" class="btn-sm danger">반려</button>
-            </form>
-          </div>
-          <% } %>
-          <div class="admin-actions">
+            <% if (b.state === 'pending') { %>
+              <form method="post" action="/admin/banners/<%= b.id %>/approve">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button type="submit" class="btn-sm">승인해서 게시</button>
+              </form>
+              <form method="post" action="/admin/banners/<%= b.id %>/reject" class="reject-form">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <input name="reason" maxlength="200" placeholder="반려 사유 (신청한 회원에게 보여요)" required aria-label="반려 사유">
+                <button type="submit" class="btn-sm danger">반려</button>
+              </form>
+            <% } %>
             <a href="/admin/banners?edit=<%= b.id %>#banner-form" class="btn-sm admin-btn-link">고치기</a>
             <form method="post" action="/admin/banners/<%= b.id %>/active">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -109,8 +120,10 @@
             </form>
           </div>
         </div>
-      </div>
+      </details>
     <% }) %>
-  </div>
+    </div>
+  <% }) %>
+  </section>
 </main>
 <%- include('../partials/foot') %>

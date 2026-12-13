@@ -6,7 +6,7 @@ async function loadUser(req, res, next) {
   res.locals.user = null;
   if (!req.session.userId) return next();
   try {
-    const user = await db.one('SELECT id, role, status, gender, referral_code, referrer_code, password_hash IS NOT NULL AS has_password FROM users WHERE id = ?', [req.session.userId]);
+    const user = await db.one('SELECT id, role, status, gender, referral_code, referrer_code, password_hash IS NOT NULL AS has_password, created_at FROM users WHERE id = ?', [req.session.userId]);
     if (!user) {
       req.session.userId = null;
     } else {
@@ -20,12 +20,45 @@ async function loadUser(req, res, next) {
   }
 }
 
+// 시작 화면(/start) 위쪽 안내: 어디서 넘어왔는지 (/start?need=키). 키가 없거나 모르는 값이면 안내 없음
+const LOGIN_NEEDS = {
+  post: '게시글은 로그인 후 확인할 수 있어요.',
+  write: '글쓰기는 로그인 후 할 수 있어요.',
+  ad: '광고는 로그인 후 확인할 수 있어요.',
+  adWrite: '광고 등록·관리는 로그인 후 할 수 있어요.',
+  banner: '배너 등록·관리는 로그인 후 할 수 있어요.',
+  fav: '즐겨찾기는 로그인 후 할 수 있어요.',
+  helper: '도우미는 로그인 후 사용할 수 있어요.',
+  me: '마이페이지는 로그인 후 볼 수 있어요.',
+  notif: '알림은 로그인 후 확인할 수 있어요.',
+  ledger: '가계부는 로그인 후 쓸 수 있어요.',
+  login: '로그인 후 이용할 수 있어요.',
+};
+// 요청 주소 → 안내 키
+function needOf(req) {
+  const p = String(req.originalUrl || '').split('?')[0]; // router.use('/ledger', …) 처럼 붙인 곳도 전체 주소로
+  if (p === '/live/favorite') return 'fav';
+  if (/^\/p\/\d+/.test(p)) return 'post';
+  if (p === '/write') return 'write';
+  if (/^\/ads\/(new|mine|check|images|cover|\d+\/edit)/.test(p)) return 'adWrite';
+  if (/^\/ads\/\d+/.test(p)) return 'ad';
+  if (p.startsWith('/banners')) return 'banner';
+  if (p.startsWith('/notifications')) return 'notif';
+  if (p.startsWith('/ledger')) return 'ledger';
+  if (p === '/me' || p.startsWith('/me/')) return 'me';
+  return 'login';
+}
+
 function requireLogin(req, res, next) {
   if (!req.user) {
-    if (req.accepts(['html', 'json']) === 'json') {
-      return res.status(401).json({ ok: false, message: '로그인이 필요해요.' });
+    const need = needOf(req);
+    // fetch 요청(즐겨찾기 등: X-CSRF-Token 헤더를 붙임)은 이동 대신 JSON 으로 → 화면 스크립트가 /start?need= 로 보냄
+    if (req.get('X-CSRF-Token') !== undefined || req.accepts(['html', 'json']) === 'json') {
+      return res.status(401).json({ ok: false, message: LOGIN_NEEDS[need], need });
     }
-    return res.redirect('/start');
+    // 둘러보다가 로그인이 필요한 화면(글·광고 상세 등)을 열면: 로그인 후 그 화면으로 돌아오게 기억
+    if (req.method === 'GET') req.session.returnTo = req.originalUrl;
+    return res.redirect(`/start?need=${need}`);
   }
   next();
 }
@@ -47,4 +80,4 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-module.exports = { loadUser, requireLogin, requireActive, requireAdmin };
+module.exports = { loadUser, requireLogin, requireActive, requireAdmin, LOGIN_NEEDS };

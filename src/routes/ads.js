@@ -106,7 +106,7 @@ function payText(a) {
 }
 
 // ── 목록 ─────────────────────────────────────────────
-router.get('/ads', requireLogin, async (req, res, next) => {
+router.get('/ads', async (req, res, next) => {
   try {
     // 노출 순서: 광고를 올린 회원의 활동 점수(글·댓글·받은 추천, services/ranks) 높은 순 → 같으면 최근 승인 순
     //   커뮤니티에서 활발한 회원의 광고가 위로 (점수는 config.ranks.points)
@@ -163,7 +163,7 @@ router.get('/ads', requireLogin, async (req, res, next) => {
        ORDER BY ${order} LIMIT ? OFFSET ?`,
       [...whereParams, PAGE + 1, (page - 1) * PAGE]
     );
-    const mine = await db.one(`SELECT COUNT(*) AS n FROM ads WHERE user_id = ? AND status NOT IN ('ended','draft')`, [req.user.id]);
+    const mine = req.user ? await db.one(`SELECT COUNT(*) AS n FROM ads WHERE user_id = ? AND status NOT IN ('ended','draft')`, [req.user.id]) : { n: 0 };
     // 지도로 보기: 실시간강남처럼 광고 주소에 핀 (주소 → 좌표는 브라우저의 카카오 지도 SDK 가 찾음, public/js/ads-map.js)
     let mapData = [];
     if (view === 'map') {

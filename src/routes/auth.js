@@ -9,6 +9,7 @@ const { resolveReferral, newReferralCode } = require('../services/referral');
 const config = require('../config');
 const kcp = require('../services/kcp');
 const { isAdult, findUserByCi, saveIdentity } = require('../services/identity');
+const { LOGIN_NEEDS } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -43,12 +44,31 @@ const ADULT_ERROR = '만 19세 이상인지 확인해주세요. 19세 미만은 
 // 로그인: 세션 고정 공격 방지를 위해 세션 ID 새로 발급
 // remember = false 이면 브라우저를 닫으면 로그아웃되는 세션 쿠키로 (자동 로그인 끔)
 function logIn(req, res, next, userId, remember = true, to = '/') {
+  // 로그인이 필요한 화면에서 넘어왔으면 그 화면으로 (같은 사이트 주소만)
+  const back = req.session.returnTo;
+  if (to === '/' && typeof back === 'string' && /^\/(?![\/\\])/.test(back)) to = back;
   req.session.regenerate((err) => {
     if (err) return next(err);
     req.session.userId = userId;
     if (!remember) req.session.cookie.expires = false;
-    req.session.save((err2) => (err2 ? next(err2) : res.redirect(to)));
+    req.session.save((err2) => {
+      if (err2) return next(err2);
+      recordLogin(req, userId);
+      res.redirect(to);
+    });
   });
+}
+
+// 로그인 기록 (접속 IP·브라우저). 관리자 › 회원에서 봄. 기록에 실패해도 로그인은 그대로 진행
+//   via: 어디서 로그인했는지 (/auth/login → login, /auth/signup → signup, 관리자 아이디 로그인 → admin 등)
+function recordLogin(req, userId) {
+  const via = req.body && req.body.login_id !== undefined ? 'admin' : String(req.path || '').split('/').filter(Boolean).pop() || null;
+  db.query('INSERT INTO login_logs (user_id, ip, user_agent, via) VALUES (?, ?, ?, ?)', [
+    userId,
+    String(req.ip || '').replace(/^::ffff:/, '').slice(0, 45) || null,
+    String(req.get('User-Agent') || '').slice(0, 255) || null,
+    via ? via.slice(0, 20) : null,
+  ]).catch((e) => console.error('[로그인 기록] 저장 실패:', e.code || e.message));
 }
 
 // KCP 본인확인 결과 중 아직 유효한 것 (세션에 잠깐 보관)
@@ -77,8 +97,9 @@ function renderSignup(req, res, status, error, form) {
   });
 }
 
-function renderLogin(res, status, error, phone, remember = true, idMode = false) {
-  res.status(status).render('login', { title: idMode ? '관리자 로그인' : '로그인', error, phone: phone || '', remember, idMode });
+// need: 로그인이 필요한 화면에서 넘어왔을 때 위쪽에 띄울 안내 (middleware/auth.js LOGIN_NEEDS)
+function renderLogin(res, status, error, phone, remember = true, idMode = false, need = null) {
+  res.status(status).render('login', { title: idMode ? '관리자 로그인' : '로그인', error, phone: phone || '', remember, idMode, needNotice: Object.hasOwn(LOGIN_NEEDS, need || '') ? LOGIN_NEEDS[need] : null });
 }
 
 function renderReset(req, res, status, error, phone) {
@@ -90,7 +111,10 @@ function renderReset(req, res, status, error, phone) {
 
 router.get('/start', (req, res) => {
   if (req.user) return res.redirect('/');
-  res.render('start', { title: '시작하기' });
+  // 로그인이 필요한 화면에서 넘어왔으면 이유 안내 (middleware/auth.js LOGIN_NEEDS)
+  const need = String(req.query.need || '');
+  const known = Object.hasOwn(LOGIN_NEEDS, need);
+  res.render('start', { title: '시작하기', needNotice: known ? LOGIN_NEEDS[need] : null });
 });
 
 // 초대 링크: /r/추천인코드 → 그 코드가 입력된 회원가입 화면
@@ -111,7 +135,7 @@ router.get('/signup', (req, res) => {
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
-  renderLogin(res, 200, null, '');
+  renderLogin(res, 200, null, '', true, false, String(req.query.need || ''));
 });
 
 // 회원가입: 본인인증(문자) + 비밀번호 + 추천인 코드(필수: 마스터 코드 또는 회원 추천인 코드)

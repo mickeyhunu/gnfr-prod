@@ -13,11 +13,25 @@
     const pad = (n) => String(n).padStart(2, '0');
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   };
+  // 로그인 기록 시각 (한국 시간 YYYY-MM-DD HH:mm)
+  const kstTime = (v) => {
+    const d = new Date(new Date(v).getTime() + 9 * 3600e3);
+    const pad = (n) => String(n).padStart(2, '0');
+    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+  };
+  // 브라우저 정보를 짧게 (기기 · 브라우저)
+  const uaShort = (ua) => {
+    if (!ua) return '-';
+    const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '기타';
+    const br = /KAKAOTALK/i.test(ua) ? '카카오톡' : /NAVER/.test(ua) ? '네이버' : /SamsungBrowser/.test(ua) ? '삼성 인터넷' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '기타';
+    return os + ' · ' + br;
+  };
+  const VIA = { login: '로그인', admin: '관리자 로그인', signup: '가입', reset: '비밀번호 재설정' };
 %>
   <h2>회원</h2>
   <form class="admin-search" method="get" action="/admin/users" role="search">
     <label for="user-q" class="sr-only">회원 찾기</label>
-    <input id="user-q" name="q" value="<%= q %>" placeholder="이름, 휴대폰 번호, 회원번호(#12), 추천인 코드" autocomplete="off">
+    <input id="user-q" name="q" value="<%= q %>" placeholder="이름, 휴대폰 번호, 회원번호(#12), 추천인 코드, 접속 IP" autocomplete="off">
     <% if (filter) { %><input type="hidden" name="filter" value="<%= filter %>"><% } %>
     <button type="submit" class="btn-sm">찾기</button>
   </form>
@@ -53,7 +67,29 @@
             <div><dt>받은 신고</dt><dd class="<%= u.reported ? 'admin-meta' : '' %>"><%= u.reported %>건</dd></div>
             <div><dt>가입</dt><dd><%= ymd(u.created_at) %> (<%= h.timeAgo(u.created_at) %>)</dd></div>
             <div><dt>최근 로그인</dt><dd><%= u.last_login_at ? h.timeAgo(u.last_login_at) : '-' %></dd></div>
+            <div><dt>최근 접속 IP</dt><dd><% if (u.logins.length) { %><a href="<%= url({ q: u.logins[0].ip, filter: '', page: 1 }) %>"><%= u.logins[0].ip %></a><% } else { %>-<% } %></dd></div>
           </dl>
+          <%# 로그인 기록: IP 를 누르면 그 IP 로 로그인한 회원을 찾음 (같은 사람이 여러 계정을 쓰는지 볼 때) %>
+          <details class="admin-logins">
+            <summary>로그인 기록 <span class="hint"><%= u.loginTotal %>번 · IP <%= u.loginIps %>개<%= u.loginTotal > u.logins.length ? ' · 최근 ' + u.logins.length + '번만 보임' : '' %></span></summary>
+            <% if (!u.logins.length) { %>
+              <p class="empty-sm">아직 기록이 없어요. (기록은 이 기능을 넣은 뒤 로그인부터 쌓여요)</p>
+            <% } else { %>
+              <table class="admin-login-table">
+                <thead><tr><th>시각</th><th>IP</th><th>기기</th><th>방법</th></tr></thead>
+                <tbody>
+                  <% u.logins.forEach(function (l) { %>
+                    <tr>
+                      <td><%= kstTime(l.created_at) %></td>
+                      <td><% if (l.ip) { %><a href="<%= url({ q: l.ip, filter: '', page: 1 }) %>"><%= l.ip %></a><% } else { %>-<% } %></td>
+                      <td title="<%= l.user_agent || '' %>"><%= uaShort(l.user_agent) %></td>
+                      <td><%= VIA[l.via] || l.via || '-' %></td>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+            <% } %>
+          </details>
           <% if (u.role !== 'admin') { %>
             <div class="admin-actions">
               <form method="post" action="/admin/users/<%= u.id %>/ban" data-confirm="<%= u.status === 'banned' ? '이용 제한을 풀까요?' : '이 회원의 글·댓글·추천을 제한할까요?' %>">

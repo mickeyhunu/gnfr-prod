@@ -95,6 +95,7 @@
     btn.disabled = true;
     postJSON('/live/favorite', { id: btn.getAttribute('data-fav') }).then(function (r) {
       btn.disabled = false;
+      if (r.status === 401) { window.alert(r.message || '로그인 후 이용할 수 있어요.'); softNav('/start'); return; } // 로그인 안 한 방문자
       if (!r.ok) return;
       btn.classList.toggle('on', r.fav);
       btn.setAttribute('aria-pressed', r.fav ? 'true' : 'false');
@@ -280,6 +281,51 @@
         remember(cur);
       };
       page.on(track, 'scroll', mark, { passive: true });
+      var go = function (i) { track.scrollTo({ left: ((i + n) % n) * track.clientWidth, behavior: reduce ? 'auto' : 'smooth' }); };
+      // 좌우 버튼 (PC에서 배너에 마우스를 올리면 보임). 끝에서 누르면 반대쪽 끝으로
+      Array.prototype.forEach.call(box.querySelectorAll('[data-banner-go]'), function (b) {
+        page.on(b, 'click', function (e) { e.preventDefault(); go(cur + Number(b.getAttribute('data-banner-go'))); });
+      });
+      // PC: 마우스로 끌어서 넘기기 (휴대폰은 원래 손으로 밀어 넘김). 끌었으면 손을 뗄 때 링크가 열리지 않게
+      var drag = null;
+      var dragged = false;
+      page.on(track, 'pointerdown', function (e) {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        drag = { x: e.clientX, left: track.scrollLeft };
+        dragged = false;
+      });
+      page.on(window, 'pointermove', function (e) {
+        if (!drag) return;
+        var dx = e.clientX - drag.x;
+        if (!dragged && Math.abs(dx) < 6) return;
+        if (!dragged) { dragged = true; track.classList.add('is-drag'); }
+        track.scrollLeft = drag.left - dx;
+      });
+      page.on(window, 'pointerup', function (e) {
+        if (!drag) return;
+        var dx = e.clientX - drag.x;
+        var from = Math.round(drag.left / (track.clientWidth || 1));
+        drag = null;
+        if (!dragged) return;
+        // 배너 폭의 15% 넘게 끌면 옆 장으로, 덜 끌면 제자리로
+        var to = Math.abs(dx) > track.clientWidth * 0.15 ? from + (dx < 0 ? 1 : -1) : from;
+        var target = Math.max(0, Math.min(n - 1, to)) * track.clientWidth;
+        track.scrollTo({ left: target, behavior: reduce ? 'auto' : 'smooth' });
+        // 칸 맞춤(scroll-snap)은 다 넘어간 뒤에 다시 켬 (먼저 켜면 가까운 칸으로 튀어 버림)
+        var settle = setInterval(function () {
+          if (Math.abs(track.scrollLeft - target) > 1 && !drag) return;
+          clearInterval(settle);
+          if (!drag) track.classList.remove('is-drag');
+        }, 50);
+        setTimeout(function () { clearInterval(settle); if (!drag) track.classList.remove('is-drag'); }, 1000);
+      });
+      page.on(track, 'click', function (e) {
+        if (!dragged) return;
+        dragged = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }, true);
+      page.on(track, 'dragstart', function (e) { e.preventDefault(); }); // 이미지·링크 끌어 옮기기 막음
       ['pointerenter', 'touchstart', 'focusin'].forEach(function (t) { page.on(box, t, function () { hold = true; }, { passive: true }); });
       ['pointerleave', 'touchend', 'focusout'].forEach(function (t) { page.on(box, t, function () { hold = false; }, { passive: true }); });
       var auto = setInterval(function () {
@@ -1042,12 +1088,31 @@
     })();
   }
 
+  // 로그인이 필요한 곳을 눌러 /start 로 보내졌을 때 이유 알림 (views/start.ejs·login.ejs 의 data-login-need)
+  //   alert 를 띄우고 표시는 지움. 주소의 ?need= 도 빼서 새로고침·뒤로가기 때 다시 뜨지 않게
+  function takeLoginNeed(root) {
+    var el = root.querySelector('[data-login-need]');
+    if (!el) return false;
+    var msg = el.getAttribute('data-login-need');
+    el.remove();
+    if (msg) window.alert(msg);
+    return true;
+  }
+  function withoutNeed(url) {
+    var u = new URL(url, location.href);
+    if (!u.searchParams.has('need')) return url;
+    u.searchParams.delete('need');
+    return u.pathname + u.search + u.hash;
+  }
+
   // 받아 온 HTML 로 화면 바꾸기
   function swapIn(html, url, opts) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var nextApp = doc.querySelector('.app');
     var curApp = document.querySelector('.app');
     if (!nextApp || !curApp) return false;
+    // 로그인 필요 안내: 화면을 바꾸기 전에 alert (지금 화면 위에 뜨고, 확인을 누르면 /start 로 바뀜)
+    if (takeLoginNeed(nextApp)) url = withoutNeed(url);
 
     // 스크립트는 따로 실행 (DOMParser 로 만든 script 는 그냥 넣으면 안 돎)
     var scripts = Array.prototype.slice.call(nextApp.querySelectorAll('script'));
@@ -1223,6 +1288,10 @@
   window.addEventListener('pagehide', saveScroll);
 
   initPage();
+  // 처음부터 /start?need=… 로 열린 화면(새 탭 등)도 안내 alert
+  if (takeLoginNeed(document)) {
+    try { window.history.replaceState(window.history.state, '', withoutNeed(location.href)); } catch (e) { /* 무시 */ }
+  }
   // 처음 연 화면도 뒤로가기로 돌아올 수 있게 표시. 새로고침이면 그때 스크롤 위치로
   var st0 = window.history.state;
   if (st0 && st0.soft && typeof st0.scroll === 'number') window.scrollTo(0, st0.scroll);

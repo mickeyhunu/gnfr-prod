@@ -119,6 +119,14 @@
   </div>
   <div class="live-lock-box" role="note">
     <p class="live-lock-icon" aria-hidden="true">🔒</p>
+  <% if (helperGuest) { /* 로그인 안 한 방문자: 한 번 써 본 뒤 */ %>
+    <p class="live-lock-title">도우미는 로그인 후 사용할 수 있어요</p>
+    <p class="live-lock-desc">체험은 한 번만 할 수 있어요. 가입하면 계속 쓸 수 있어요.</p>
+    <div class="live-lock-acts">
+      <a href="/start?need=helper" class="live-lock-btn">로그인</a>
+      <a href="/signup" class="live-lock-btn is-sub">회원가입</a>
+    </div>
+  <% } else { %>
     <p class="live-lock-title">도우미는 활동한 회원만 쓸 수 있어요</p>
     <p class="live-lock-desc">오늘 게시글 <b><%= liveNeed.needPosts %>개</b> 또는 댓글 <b><%= liveNeed.needComments %>개</b>를 쓰면 바로 열려요.</p>
     <p class="live-lock-desc is-sub"><b><%= liveNeed.needRank %></b> 계급 이상은 매일 안 써도 돼요.</p>
@@ -127,10 +135,11 @@
       <a href="/write" class="live-lock-btn">글쓰기</a>
       <a href="/forest" class="live-lock-btn is-sub">숲 둘러보기</a>
     </div>
+  <% } %>
   </div>
 </section>
 <% } else { %>
-<section class="chat-room hp" id="panel-help" role="tabpanel" aria-labelledby="tab-help" data-store-panel="help"<%= tab === 'help' ? '' : ' hidden' %>>
+<section class="chat-room hp" id="panel-help" role="tabpanel" aria-labelledby="tab-help" data-store-panel="help"<%= helperTrial ? ' data-guest-trial' : '' %><%= tab === 'help' ? '' : ' hidden' %>>
   <div class="hp-head">
     <p class="hp-src" data-help-src></p>
     <button type="button" class="hp-reset" data-help-reset>PASS 초기화</button>

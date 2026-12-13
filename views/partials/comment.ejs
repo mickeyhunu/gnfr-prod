@@ -1,6 +1,6 @@
 <%# 댓글 하나 (답글도 같은 모양, reply 가 true 면 들여쓰기). 필요: c, reply, canReply %>
 <% const author = c.anon_no === 0; %>
-<div class="comment<%= reply ? ' reply' : '' %><%= c.replyTo ? ' reply-deep' : '' %><%= c.status === 'pending' ? ' pending' : '' %>" id="c<%= c.id %>">
+<div class="comment<%= reply ? ' reply' : '' %><%= c.replyTo ? ' reply-deep' : '' %><%= c.status === 'pending' ? ' pending' : '' %><%= c.status === 'deleted' || c.status === 'hidden' ? ' is-deleted' : '' %>" id="c<%= c.id %>">
   <% if (reply) { %><span class="reply-mark" aria-hidden="true"></span><% } %>
   <div class="comment-main">
     <div class="comment-head">
@@ -8,6 +8,9 @@
       <strong class="<%= author ? 'author-name' : '' %>"><%= h.anonName(c.anon_no) %><%= c.mine ? ' (나)' : '' %></strong>
       <span class="time"><%= h.timeAgo(c.created_at) %></span>
       <% if (c.status === 'pending') { %><span class="tag">검토 중</span><% } %>
+      <%# 지운·가린 댓글은 운영자에게만 보임 %>
+      <% if (c.status === 'deleted') { %><span class="tag hot">삭제됨<%= c.deletedBy ? ' · ' + c.deletedBy : '' %><%= c.deletedAt ? ' · ' + h.timeAgo(c.deletedAt) : '' %></span><% } %>
+      <% if (c.status === 'hidden') { %><span class="tag hot">가림</span><% } %>
     </div>
     <p class="comment-text"><% if (c.replyTo) { %><% if (c.replyTo.onPage) { %><a class="mention" href="#c<%= c.replyTo.id %>" data-jump="c<%= c.replyTo.id %>">@<%= h.anonName(c.replyTo.anon_no) %></a><% } else { %><span class="mention gone">@<%= h.anonName(c.replyTo.anon_no) %></span><% } %> <% } %><%= c.body %></p>
     <div class="comment-actions">
@@ -23,7 +26,7 @@
       <% if (canReply && c.status === 'visible') { %>
         <button type="button" class="btn-text" data-reply="<%= c.id %>" data-reply-name="<%= h.anonName(c.anon_no) %>">답글</button>
       <% } %>
-      <% if (c.mine || isAdmin) { %>
+      <% if ((c.mine || isAdmin) && c.status !== 'deleted') { %>
         <form method="post" action="/c/<%= c.id %>/delete" data-confirm="이 댓글을 삭제할까요?">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="btn-text">삭제</button>

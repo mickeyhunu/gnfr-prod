@@ -16,6 +16,20 @@
   var srcEl = panel.querySelector('[data-help-src]');
   var resetBtn = panel.querySelector('[data-help-reset]');
 
+  // 로그인 안 한 방문자의 1회 체험 (views/store.ejs data-guest-trial): 도우미 탭이 처음 보이면 서버에 '써 봄' 기록
+  //   지금 화면은 계속 쓸 수 있고, 다음에 가게 화면을 열 때부터 '로그인 후 사용' 안내
+  if (panel.hasAttribute('data-guest-trial')) {
+    var trialMo = new MutationObserver(function () { markTrial(); });
+    var markTrial = function () {
+      if (panel.hidden) return;
+      trialMo.disconnect();
+      fetch('/live/helper-trial', { method: 'POST', headers: { 'X-CSRF-Token': window.csrfToken() }, credentials: 'same-origin' }).catch(function () {});
+    };
+    trialMo.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    window.page.cleanup(function () { trialMo.disconnect(); });
+    markTrial();
+  }
+
   // ── 저장 (가게별) ──
   var KEY = 'gnfr.helper.' + location.pathname.replace(/\/$/, '').split('/').pop();
   var KEEP_MS = 18 * 3600 * 1000; // 오래된 기록은 버림

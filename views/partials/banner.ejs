@@ -13,6 +13,9 @@
   </div>
   <span class="banner-ad" aria-hidden="true">AD</span>
   <% if (banners.length > 1) { %>
+    <%# 좌우 넘기기 버튼: 마우스를 쓰는 화면(PC)에서 배너에 올리면 보임. 휴대폰은 손으로 밀어 넘김 %>
+    <button type="button" class="banner-nav is-prev" data-banner-go="-1" aria-label="이전 배너"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+    <button type="button" class="banner-nav is-next" data-banner-go="1" aria-label="다음 배너"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
     <span class="banner-dots" aria-hidden="true"><% banners.forEach(function (b, i) { %><i<%- i ? '' : ' class="on"' %>></i><% }) %></span>
   <% } %>
 </aside>

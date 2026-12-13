@@ -25,24 +25,54 @@ const router = express.Router();
 const HOT_DAYS = 7; // 홈 '요즘 인기': 최근 7일 글 중 추천 - 반대 가 높은 순
 const CARD_COLUMNS = 'id, board, title, LEFT(body, 120) AS preview, up_count, down_count, comment_count, view_count, status, created_at';
 
-// ── 홈: 요즘 핫한 글 + 방금 올라온 글 ─────────────────────────
-router.get('/', requireLogin, async (req, res, next) => {
+// ── 홈: 각 메뉴의 내용을 모아 보여 줌 ─────────────────────────
+//   가계부(이번 달 수익, 로그인 전이면 안내) · 숲(인기 글·방금 올라온 글) · 광고(새로 올라온 광고)
+const HOME_LATEST = 3;
+const HOME_ADS = 3;
+router.get('/', async (req, res, next) => {
   try {
+    const uid = req.user && req.user.id;
     const f = boardFilter(req.user); // 볼 수 없는 성별 게시판 글은 뺌
-    const [hot, latest] = await Promise.all([
+    const [hot, latest, adList, ledgerPreview, banners] = await Promise.all([
       db.query(
         `SELECT ${CARD_COLUMNS} FROM posts
          WHERE status = 'visible' AND ${f.sql} AND created_at > UTC_TIMESTAMP() - INTERVAL ? DAY
          ORDER BY CAST(up_count AS SIGNED) - CAST(down_count AS SIGNED) DESC, id DESC LIMIT 3`,
         [...f.params, HOT_DAYS]
       ),
-      db.query(`SELECT ${CARD_COLUMNS} FROM posts WHERE status = 'visible' AND ${f.sql} ORDER BY id DESC LIMIT 5`, f.params),
+      db.query(`SELECT ${CARD_COLUMNS} FROM posts WHERE status = 'visible' AND ${f.sql} ORDER BY id DESC LIMIT ?`, [...f.params, HOME_LATEST]),
+      db.query(
+        `SELECT ads.id, kind, category, business_name, title, store_name, store_hours, address, dong, contact_name, cover_image, view_count,
+                EXISTS (SELECT 1 FROM ad_files f WHERE f.ad_id = ads.id AND f.kind = 'license') AS has_license,
+                employment_type, job_role, pay_type, pay_amount, work_hours
+         FROM ads WHERE status = 'approved' ORDER BY approved_at DESC, id DESC LIMIT ?`,
+        [HOME_ADS]
+      ),
+      uid ? ledger.monthPreview(uid).catch(() => null) : null, // 로그인 전이면 아래에서 빈 미리보기
+      bannersSvc.forPlace('home'),
     ]);
-    // 추천 - 반대 가 0 이하인 글은 '요즘 인기' 에서 뺌
-    await withReadFlags(req.user.id, hot, latest);
+    await withReadFlags(uid, hot, latest);
+    // 가계부 미리보기: 로그인 전(또는 못 읽음)이면 이번 달 0원 → 화면에는 '-'
+    const homeLedger = ledgerPreview || { m: new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1, total: { in: 0, out: 0, net: 0 } };
+    const payTypes = config.ads.payTypes;
     // 홈 검색바는 자동 검색 없이 검색 버튼(엔터)으로만 검색 (manual)
-    const banners = await bannersSvc.forPlace('home');
-    res.render('home', { banners, searchBar: { ...search.bar('/search', '', '가게, 글, 광고 검색'), manual: true }, title: '홈', nav: 'home', hot: hot.filter((p) => p.up_count - (p.down_count || 0) > 0), latest, hotDays: HOT_DAYS });
+    res.render('home', {
+      banners,
+      searchBar: { ...search.bar('/search', '', '가게, 글, 광고 검색'), manual: true },
+      title: '홈',
+      nav: 'home',
+      hot: hot.filter((p) => p.up_count - (p.down_count || 0) > 0), // 추천 - 반대 가 0 이하인 글은 '요즘 인기' 에서 뺌
+      latest,
+      hotDays: HOT_DAYS,
+      ledgerPreview: homeLedger,
+      won: ledger.won,
+      ads: adList,
+      coverUrl: adsSvc.coverUrl,
+      dongOf: adsSvc.dongOf,
+      catName: (k) => (adsSvc.CATEGORY.get(k) || {}).name || '기타',
+      empTypes: config.ads.employmentTypes,
+      payText: (a) => (a.pay_type ? `${payTypes[a.pay_type]} ${Number(a.pay_amount).toLocaleString('ko-KR')}원` : ''),
+    });
   } catch (err) {
     next(err);
   }
@@ -71,7 +101,7 @@ const categoriesOf = (stores) => {
 //   open=1: 지금 영업 중인 가게만 / dong=역삼동: 그 동네만 / sort: 기본 open(영업 중 먼저 → 영업시간 정보 없음 → 영업 끝, 같은 묶음 안은 업종별) · base(업종별) · name(가나다)
 const LIVE_SORTS = { open: '영업 중 먼저', base: '업종별', name: '가나다순' };
 
-router.get('/live', requireLogin, async (req, res, next) => {
+router.get('/live', async (req, res, next) => {
   try {
     const all = await storesDb.listStores().catch((e) => {
       console.error('[챗봇 DB] 가게 목록을 못 읽었어요:', e.code || e.message);
@@ -99,12 +129,13 @@ router.get('/live', requireLogin, async (req, res, next) => {
     const catCounts = found.reduce((m, s) => ((m[s.category] = (m[s.category] || 0) + 1), m), {}); // 업종 칩 옆 가게 수
     const rank = new Map(categories.map((c, i) => [c, i]));
     const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
-    const byCat = (a, b) => rank.get(a.category) - rank.get(b.category) || byName(a, b);
+    const byNo = (a, b) => a.id - b.id; // storeNo 순
+    const byCat = (a, b) => rank.get(a.category) - rank.get(b.category) || byNo(a, b);
     const openRank = (s) => (s.isOpen === true ? 0 : s.isOpen === false ? 2 : 1); // 영업 중 → 정보 없음 → 영업 끝
     const openFirst = (a, b) => openRank(a) - openRank(b);
     const sorter = { base: byCat, name: byName, open: (a, b) => openFirst(a, b) || byCat(a, b) }[filter.sort];
     // 즐겨찾기한 가게는 어떤 정렬이든 맨 위
-    const favs = await favoriteIds(req.user.id);
+    const favs = await favoriteIds(req.user && req.user.id);
     const favFirst = (a, b) => favs.has(b.id) - favs.has(a.id);
     const stores = found.filter((s) => !cat || s.category === cat).sort((a, b) => favFirst(a, b) || sorter(a, b));
     const view = req.query.view === 'map' ? 'map' : 'card';
@@ -150,6 +181,7 @@ router.get('/live', requireLogin, async (req, res, next) => {
 
 // 즐겨찾기한 가게 번호 모음
 async function favoriteIds(userId) {
+  if (!userId) return new Set(); // 로그인 안 한 방문자
   const rows = await db.query('SELECT store_id FROM store_favorites WHERE user_id = ?', [userId]);
   return new Set(rows.map((r) => r.store_id));
 }
@@ -205,8 +237,10 @@ function withStats(talk, store) {
 // ── 도우미 이용 조건 (실시간은 누구나, 운영자는 바로) ──
 //   잎사귀 계급 이상: 제한 없음
 //   잎사귀 미만: 매일 게시글 1개 또는 댓글 5개 (하루는 한국 시간 오후 3시에 바뀜: LIVE_DAY_HOUR)
+//   가입하고 처음 2일(48시간)은 조건 없이 열림 (LIVE_FREE_MS)
 //   채우면 세션에 기억해서 주기적으로 부르는 글 확인 때마다 세지 않음 (계급은 계속, 하루 조건은 그날만)
 const LIVE_NEED = { posts: 1, comments: 5, rank: '잎사귀' };
+const LIVE_FREE_MS = 2 * 24 * 3600e3;
 const liveRankLevel = () => Math.max(1, config.ranks.tiers.findIndex((t) => t.name === LIVE_NEED.rank) + 1);
 const LIVE_DAY_HOUR = 15; // 한국 시간 오후 3시
 function liveDayStart(now = Date.now()) {
@@ -215,8 +249,11 @@ function liveDayStart(now = Date.now()) {
 }
 async function liveAccess(req) {
   const u = req.user;
-  if (!u) return { ok: false, posts: 0, comments: 0 };
+  // 로그인 안 한 방문자: 처음 한 번만 써 볼 수 있음 (도우미 탭을 열면 /live/helper-trial 로 '써 봄' 기록)
+  if (!u) return req.session.helperTried ? { ok: false, guest: true, posts: 0, comments: 0 } : { ok: true, trial: true, posts: 0, comments: 0 };
   if (u.role === 'admin' || req.session.liveRank) return { ok: true, posts: 0, comments: 0 };
+  // 가입 후 2일은 그냥 사용 (세션에 기억하지 않음: 2일이 지나면 바로 조건 적용)
+  if (u.created_at && Date.now() - new Date(u.created_at).getTime() < LIVE_FREE_MS) return { ok: true, posts: 0, comments: 0 };
   const since = liveDayStart();
   const day = since.toISOString();
   if (req.session.liveOk === day) return { ok: true, posts: 0, comments: 0 };
@@ -238,9 +275,16 @@ async function liveAccess(req) {
   return { ok, posts, comments };
 }
 
+// ── 로그인 안 한 방문자가 도우미를 한 번 써 봄 (public/js/store-helper.js 가 도우미 탭이 처음 보일 때 부름) ──
+//   이 브라우저 세션에 기록 → 다음에 가게 화면을 열 때부터 도우미는 '로그인 후 사용' 안내
+router.post('/live/helper-trial', (req, res) => {
+  if (!req.user) req.session.helperTried = true;
+  res.json({ ok: true });
+});
+
 // ── 초이스톡 새 글 확인 (public/js/store.js 가 주기적으로 부름, JSON) ──
 //   ?after=<화면의 마지막 글 id> → 그 뒤 글만. 마지막 글이 목록에 없으면(지워짐 등) reset 으로 전부
-router.get('/live/:id/talk', requireLogin, async (req, res, next) => {
+router.get('/live/:id/talk', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     const store = await storesDb.getStore(id).catch(() => null);
@@ -261,7 +305,7 @@ router.get('/live/:id/talk', requireLogin, async (req, res, next) => {
 
 // ── 초이스톡 검색 (상단 돋보기, JSON): ?q=키워드&from=YYYY-MM-DD&to=YYYY-MM-DD&before=id ──
 //   글 500개씩 검사 → { ids: 그중 맞는 글, next: 다음 500개를 볼 때 넘길 before (끝이면 null) }
-router.get('/live/:id/talk/search', requireLogin, async (req, res, next) => {
+router.get('/live/:id/talk/search', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     const q = String(req.query.q || '').slice(0, 50);
@@ -280,7 +324,7 @@ router.get('/live/:id/talk/search', requireLogin, async (req, res, next) => {
 });
 
 // ── 초이스톡 이전 글 (JSON): ?from=찾는 글 id(맨 위까지 읽어 더 불러올 땐 1)&before=화면의 첫 글 id[&limit=개수] ──
-router.get('/live/:id/talk/older', requireLogin, async (req, res, next) => {
+router.get('/live/:id/talk/older', async (req, res, next) => {
   try {
     const r = await storesDb.talkRange(Number(req.params.id), Number(req.query.from), Number(req.query.before), Number(req.query.limit) || undefined).catch(() => null);
     if (!r) return res.status(500).json({ ok: false });
@@ -292,7 +336,7 @@ router.get('/live/:id/talk/older', requireLogin, async (req, res, next) => {
   }
 });
 
-router.get('/live/:id', requireLogin, async (req, res, next) => {
+router.get('/live/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     const store = await storesDb.getStore(id).catch(() => null);
@@ -330,6 +374,8 @@ router.get('/live/:id', requireLogin, async (req, res, next) => {
       banners,
       live,
       locked,
+      helperGuest: !!access.guest, // 로그인 안 한 방문자가 체험을 이미 씀 → 잠금 안내를 '로그인 후 사용' 으로
+      helperTrial: !!access.trial, // 로그인 안 한 방문자의 1회 체험 중
       liveNeed: { ...LIVE_NEED, posts: access.posts || 0, comments: access.comments || 0, needPosts: LIVE_NEED.posts, needComments: LIVE_NEED.comments, needRank: LIVE_NEED.rank },
       talkDays,
       talkMin,
@@ -649,7 +695,7 @@ async function searchAds(words, limit) {
 }
 
 
-router.get('/search', requireLogin, async (req, res, next) => {
+router.get('/search', async (req, res, next) => {
   try {
     const q = search.queryOf(req.query.q);
     const scope = SEARCH_SCOPES[req.query.in] ? req.query.in : 'all';
@@ -666,7 +712,7 @@ router.get('/search', requireLogin, async (req, res, next) => {
         want('forest') ? searchPosts(req.user, words, limit) : posts,
         want('ads') ? searchAds(words, limit) : adList,
       ]);
-      await withReadFlags(req.user.id, posts);
+      await withReadFlags(req.user && req.user.id, posts);
     }
     const shown = scope === 'all' ? SEARCH_PREVIEW : SEARCH_MAX;
     const result = (items, total) => ({ items: items.slice(0, shown), more: (total ?? items.length) > shown });
@@ -674,7 +720,7 @@ router.get('/search', requireLogin, async (req, res, next) => {
     res.render('search', {
       title: q ? `"${q}" 검색` : '검색',
       q,
-      favs: await favoriteIds(req.user.id),
+      favs: await favoriteIds(req.user && req.user.id),
       searchIn: scope, // ejs 에서 scope 는 예약어라 이름을 바꿔 넘김
       // 검색 화면에서는 검색바가 늘 열려 있음
       searchBar: { ...search.bar('/search', q, SEARCH_SCOPES[scope].placeholder, { in: scope === 'all' ? null : scope }), open: true },

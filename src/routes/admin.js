@@ -1,4 +1,5 @@
-// 관리자 화면: 대시보드 / 검토·신고 / 게시글 / 광고 / 배너 / 문의 / 가게 / 회원 (탭마다 주소가 따로)
+// 관리자 화면: 대시보드 / 검토·신고 / 게시글 / 광고 / 배너 / 문의 / 회원 (탭마다 주소가 따로)
+//   실시간강남 가게는 챗봇 DB 에서 관리 (여기서 수정하지 않음)
 // 글·댓글은 기록으로 남겨야 해서 관리자는 지우지 않고 가리기만 함
 const express = require('express');
 const db = require('../db');
@@ -33,7 +34,7 @@ const formatPhone = (p) => {
 // 탭 옆에 붙는 처리 대기 숫자 (모든 관리자 화면에서 씀)
 router.use(async (req, res, next) => {
   // 관리자 목록 공통: 글·댓글 상태 이름과 표시 색
-  res.locals.modStatus = { visible: '공개', pending: '검토 대기', hidden: '가림', deleted: '작성자 삭제' };
+  res.locals.modStatus = { visible: '공개', pending: '검토 대기', hidden: '가림', deleted: '삭제됨' };
   res.locals.modTag = { visible: 'muted', pending: 'warn', hidden: 'hot', deleted: 'muted' };
   if (req.method !== 'GET') return next();
   try {
@@ -178,14 +179,14 @@ router.get('/posts', async (req, res, next) => {
     const rows = type === 'post'
       ? await db.query(
         `SELECT p.id, p.user_id, p.board, p.title, p.body, p.status, p.flag_words, p.up_count, p.down_count, p.comment_count, p.view_count, p.report_count, p.created_at,
-                u.real_name, u.login_id
+                p.deleted_at, p.deleted_by, u.real_name, u.login_id
          FROM posts p JOIN users u ON u.id = p.user_id ${cond}
          ORDER BY p.id DESC LIMIT ? OFFSET ?`,
         [...params, POST_PAGE + 1, (page - 1) * POST_PAGE]
       )
       : await db.query(
         `SELECT c.id, c.post_id, c.user_id, c.anon_no, c.body, c.status, c.flag_words, c.up_count, c.down_count, c.report_count, c.created_at,
-                p.title AS post_title, p.board, u.real_name, u.login_id
+                c.deleted_at, c.deleted_by, p.title AS post_title, p.board, u.real_name, u.login_id
          FROM comments c JOIN posts p ON p.id = c.post_id JOIN users u ON u.id = c.user_id ${cond}
          ORDER BY c.id DESC LIMIT ? OFFSET ?`,
         [...params, POST_PAGE + 1, (page - 1) * POST_PAGE]
@@ -291,6 +292,7 @@ router.post('/inquiries/:id/answer', async (req, res, next) => {
 
 // ── 회원 ─────────────────────────────────────────────
 const USER_PAGE = 30;
+const LOGIN_LOG_SHOW = 10; // 회원마다 보여 줄 최근 로그인 기록 수
 
 router.get('/users', async (req, res, next) => {
   try {
@@ -301,7 +303,11 @@ router.get('/users', async (req, res, next) => {
     const params = [];
     if (q) {
       const phone = normalizePhone(q);
-      if (phone) {
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(q) || /^[0-9a-f:]+:[0-9a-f:]*$/i.test(q)) {
+        // 접속 IP: 그 IP 로 로그인한 적 있는 회원
+        where.push('u.id IN (SELECT user_id FROM login_logs WHERE ip = ?)');
+        params.push(q);
+      } else if (phone) {
         where.push('u.phone_hash = ?');
         params.push(hashPhone(phone));
       } else if (/^#?\d{1,9}$/.test(q)) {
@@ -333,10 +339,31 @@ router.get('/users', async (req, res, next) => {
       [...params, USER_PAGE + 1, (page - 1) * USER_PAGE]
     );
     rows.forEach((u) => { u.phoneText = formatPhone(u.phone); });
+    // 로그인 기록: 회원마다 최근 LOGIN_LOG_SHOW 번 (접속 IP·브라우저)
+    const shown = rows.slice(0, USER_PAGE);
+    const logs = shown.length
+      ? await db.query(
+        `SELECT user_id, ip, user_agent, via, created_at FROM (
+           SELECT l.*, ROW_NUMBER() OVER (PARTITION BY l.user_id ORDER BY l.id DESC) AS rn,
+                  COUNT(*) OVER (PARTITION BY l.user_id) AS total
+           FROM login_logs l WHERE l.user_id IN (?)
+         ) x WHERE rn <= ? ORDER BY user_id, rn`,
+        [shown.map((u) => u.id), LOGIN_LOG_SHOW]
+      )
+      : [];
+    const logTotals = shown.length
+      ? await db.query('SELECT user_id, COUNT(*) AS n, COUNT(DISTINCT ip) AS ips FROM login_logs WHERE user_id IN (?) GROUP BY user_id', [shown.map((u) => u.id)])
+      : [];
+    shown.forEach((u) => {
+      u.logins = logs.filter((l) => l.user_id === u.id);
+      const t = logTotals.find((r) => r.user_id === u.id);
+      u.loginTotal = t ? Number(t.n) : 0;
+      u.loginIps = t ? Number(t.ips) : 0;
+    });
     res.render('admin/users', {
       title: '회원 · 관리자',
       adminTab: 'users',
-      users: rows.slice(0, USER_PAGE),
+      users: shown,
       hasNext: rows.length > USER_PAGE,
       page,
       q,
@@ -359,123 +386,8 @@ router.post('/users/:id/ban', async (req, res, next) => {
   }
 });
 
-// ── 가게 (실시간강남) ─────────────────────────────────
-const STORE_NOTICES = { saved: '가게 정보를 저장했어요.', added: '가게를 추가했어요.', hidden: '가게를 목록에서 숨겼어요.', shown: '가게를 다시 보이게 했어요.' };
-const EMPTY_STORE = { id: null, region: '강남', dong: '', name: '', category: '', address: '', emoji: '', hours: '', intro: '', phone: '', lat: '', lng: '', is_active: 1 };
-
-router.get('/stores', async (req, res, next) => {
-  try {
-    const stores = await db.query(
-      `SELECT id, region, dong, name, category, address, emoji, hours, lat, lng, is_active, updated_at
-       FROM stores ORDER BY is_active DESC, category, name`
-    );
-    res.render('admin/stores', {
-      title: '가게 · 관리자',
-      adminTab: 'stores',
-      stores,
-      notice: STORE_NOTICES[req.query.notice] || null,
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-async function renderStoreForm(res, status, store, error) {
-  // 입력칸 자동완성용: 이미 쓰고 있는 지역·업종
-  const regions = (await db.query('SELECT DISTINCT region AS v FROM stores ORDER BY region')).map((r) => r.v);
-  const categories = (await db.query('SELECT DISTINCT category AS v FROM stores ORDER BY category')).map((r) => r.v);
-  res.status(status).render('admin/store-form', {
-    title: (store.id ? '가게 수정' : '가게 추가') + ' · 관리자',
-    adminTab: 'stores',
-    store,
-    error,
-    regions,
-    categories,
-  });
-}
-
-router.get('/stores/new', async (req, res, next) => {
-  try {
-    await renderStoreForm(res, 200, { ...EMPTY_STORE }, null);
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get('/stores/:id', async (req, res, next) => {
-  try {
-    const id = toId(req.params.id);
-    const store = id && (await db.one('SELECT * FROM stores WHERE id = ?', [id]));
-    if (!store) return res.redirect('/admin/stores');
-    await renderStoreForm(res, 200, store, null);
-  } catch (err) {
-    next(err);
-  }
-});
-
+// 입력값 정리: 공백을 한 칸으로, 길이 제한
 const txt = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
-const coord = (v, min, max) => {
-  const s = String(v || '').trim();
-  if (!s) return null;
-  const n = Number(s);
-  return Number.isFinite(n) && n >= min && n <= max ? n : NaN;
-};
-
-// 추가(id 없음) / 수정(id 있음)
-router.post('/stores/save', async (req, res, next) => {
-  try {
-    const id = toId(req.body.id);
-    const f = {
-      id,
-      region: txt(req.body.region, 20),
-      dong: txt(req.body.dong, 20),
-      name: txt(req.body.name, 50),
-      category: txt(req.body.category, 20),
-      address: txt(req.body.address, 200),
-      emoji: txt(req.body.emoji, 16),
-      hours: txt(req.body.hours, 100),
-      intro: txt(req.body.intro, 200),
-      phone: txt(req.body.phone, 20),
-      lat: coord(req.body.lat, 33, 39),
-      lng: coord(req.body.lng, 124, 132),
-      is_active: req.body.is_active === '1' ? 1 : 0,
-    };
-    const fail = (msg) => renderStoreForm(res, 400, { ...f, lat: req.body.lat || '', lng: req.body.lng || '' }, msg);
-    if (!f.region || !f.name || !f.category || !f.address) return fail('지역, 가게 이름, 업종, 상세주소는 꼭 적어주세요.');
-    if (Number.isNaN(f.lat) || Number.isNaN(f.lng)) return fail('위도는 33~39, 경도는 124~132 사이 숫자로 적어주세요. 모르면 비워두세요.');
-    if ((f.lat === null) !== (f.lng === null)) return fail('위도와 경도는 둘 다 적거나 둘 다 비워주세요.');
-    // 동을 비워두면 주소가 'OO동 123' 꼴일 때 자동으로 채움
-    if (!f.dong) f.dong = (f.address.match(/^(\S+동)\s/) || [])[1] || '';
-
-    const vals = [f.region, f.dong || null, f.name, f.category, f.address, f.emoji || null, f.hours || null, f.intro || null, f.phone || null, f.lat, f.lng, f.is_active];
-    if (id) {
-      await db.query(
-        `UPDATE stores SET region = ?, dong = ?, name = ?, category = ?, address = ?, emoji = ?, hours = ?, intro = ?, phone = ?, lat = ?, lng = ?, is_active = ? WHERE id = ?`,
-        [...vals, id]
-      );
-      return res.redirect('/admin/stores?notice=saved');
-    }
-    await db.query(
-      `INSERT INTO stores (region, dong, name, category, address, emoji, hours, intro, phone, lat, lng, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      vals
-    );
-    res.redirect('/admin/stores?notice=added');
-  } catch (err) {
-    next(err);
-  }
-});
-
-// 목록에서 숨기기 / 다시 보이기 (지우지 않음)
-router.post('/stores/:id/active', async (req, res, next) => {
-  try {
-    const id = toId(req.params.id);
-    const on = req.body.active === '1' ? 1 : 0;
-    if (id) await db.query('UPDATE stores SET is_active = ? WHERE id = ?', [on, id]);
-    res.redirect(`/admin/stores?notice=${on ? 'shown' : 'hidden'}`);
-  } catch (err) {
-    next(err);
-  }
-});
 
 // ── 광고 심사 ─────────────────────────────────────────
 const AD_NOTICES = {

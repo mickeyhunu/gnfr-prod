@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS phone_verifications (
 ) ENGINE=InnoDB;
 
 -- 글: status = visible(공개) / pending(검토 대기) / hidden(숨김) / deleted(삭제)
+--   삭제해도 행은 지우지 않음 (기록으로 남김). deleted_at·deleted_by = 언제·누가 지웠는지. 운영자는 지운 글도 볼 수 있음
 CREATE TABLE IF NOT EXISTS posts (
   id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id        INT UNSIGNED NOT NULL,
@@ -65,6 +66,8 @@ CREATE TABLE IF NOT EXISTS posts (
   status         ENUM('visible','pending','hidden','deleted') NOT NULL DEFAULT 'visible',
   flag_words     VARCHAR(255) NULL,
   created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at     DATETIME     NULL,
+  deleted_by     INT UNSIGNED NULL,
   KEY idx_posts_list (status, created_at),
   KEY idx_posts_board (board, status, created_at),
   KEY idx_posts_hot (status, up_count),
@@ -96,6 +99,8 @@ CREATE TABLE IF NOT EXISTS comments (
   status       ENUM('visible','pending','hidden','deleted') NOT NULL DEFAULT 'visible',
   flag_words   VARCHAR(255) NULL,
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at   DATETIME NULL,              -- 삭제해도 행은 남김 (언제·누가 지웠는지)
+  deleted_by   INT UNSIGNED NULL,
   KEY idx_comments_parent (parent_id),
   KEY idx_comments_post (post_id, created_at),
   KEY idx_comments_status (status, created_at),
@@ -157,6 +162,19 @@ CREATE TABLE IF NOT EXISTS reports (
   UNIQUE KEY uq_report_once (reporter_id, target_type, target_id),
   KEY idx_reports_open (status, created_at),
   CONSTRAINT fk_reports_user FOREIGN KEY (reporter_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+-- 로그인 기록: 로그인(가입·비밀번호 재설정 후 자동 로그인 포함)할 때마다 접속 IP·브라우저를 남김. 관리자 › 회원에서 봄
+CREATE TABLE IF NOT EXISTS login_logs (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id     INT UNSIGNED NOT NULL,
+  ip          VARCHAR(45)  NULL,
+  user_agent  VARCHAR(255) NULL,
+  via         VARCHAR(20)  NULL,          -- login / admin / signup / reset 등 어디서 로그인했는지
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_login_logs_user (user_id, id),
+  KEY idx_login_logs_ip (ip),
+  CONSTRAINT fk_login_logs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- 로그인 세션 (express-mysql-session 기본 형식)

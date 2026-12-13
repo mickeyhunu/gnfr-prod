@@ -30,7 +30,7 @@
           신고하기
         </button>
       <% } %>
-      <% if (isMine || isAdmin) { %>
+      <% if ((isMine || isAdmin) && post.status !== 'deleted') { %>
         <form method="post" action="/p/<%= post.id %>/delete" data-confirm="이 글을 삭제할까요?">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="menu-item danger">
@@ -45,13 +45,16 @@
 
 <main class="post-wrap">
   <% if (notice && notices[notice]) { %><p class="notice" role="status"><%= notices[notice] %></p><% } %>
-  <% if (post.status === 'pending') { %>
+  <% if (post.status === 'deleted') { %>
+    <%# 운영자만 이 화면을 봄 (회원에게는 '글 없음') %>
+    <p class="notice warn deleted-note" role="status">🗑 삭제된 글이에요<%= post.deletedBy ? ' · ' + post.deletedBy : '' %><%= post.deleted_at ? ' · ' + h.timeAgo(post.deleted_at) : '' %>. 회원에게는 보이지 않고 운영자에게만 보여요.</p>
+  <% } else if (post.status === 'pending') { %>
     <p class="notice warn" role="status">이 글은 운영자 검토 후 공개돼요. 특정인을 알아볼 수 있는 내용이나 연락처가 있는지 확인하고 있어요.</p>
   <% } else if (post.status === 'hidden') { %>
     <p class="notice warn" role="status">신고가 쌓여 숨겨진 글이에요. 운영자가 확인 중이에요.</p>
   <% } %>
 
-  <article class="post">
+  <article class="post<%= post.status === 'deleted' ? ' is-deleted' : '' %>">
     <div class="meta">
       <% if (h.isHot(post)) { %><span class="tag hot">핫</span><% } %>
       <%- include('partials/author-badge', { a: postAuthor }) %>

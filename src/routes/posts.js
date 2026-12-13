@@ -64,10 +64,10 @@ function toId(v) {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-// 모든 화면은 가입한 회원만 볼 수 있음 (폐쇄형 커뮤니티) → 각 라우트에 requireLogin
+// 글 목록은 로그인 없이 둘러볼 수 있음. 글 상세·쓰기·댓글·추천 등은 회원만 → 각 라우트에 requireLogin
 
 // ── 숲(커뮤니티) 글 목록 ────────────────────────────────────────────
-router.get('/forest', requireLogin, async (req, res, next) => {
+router.get('/forest', async (req, res, next) => {
   try {
     const tab = req.query.tab === 'hot' ? 'hot' : 'all';
     const board = config.boards.includes(req.query.board) || isGenderBoard(req.query.board) ? req.query.board : null;
@@ -78,7 +78,7 @@ router.get('/forest', requireLogin, async (req, res, next) => {
     // 성별 게시판 칩: 성별이 확인된 회원은 자기 성별 게시판만, 확인 전이면 둘 다(누르면 안내), 운영자는 둘 다
     const genderChips = genderBoardNames
       .map((name) => ({ name, readable: canReadBoard(req.user, name) }))
-      .filter((c) => c.readable || !req.user.gender);
+      .filter((c) => c.readable || !(req.user && req.user.gender));
     // 위쪽 검색바: 제목·내용·게시판 이름에 검색어가 들어간 글만 (지금 고른 게시판·핫 안에서)
     const searchQ = search.queryOf(req.query.q);
     const searchF = search.fieldOf('forest', req.query.f);
@@ -150,7 +150,7 @@ router.get('/forest', requireLogin, async (req, res, next) => {
         p.preview = null;
       }
     }
-    await withReadFlags(req.user.id, posts);
+    await withReadFlags(req.user && req.user.id, posts);
     res.render('list', { ...listView, title: board || (tab === 'hot' ? '핫 게시판' : '숲'), posts, hasNext, locked: false });
   } catch (err) {
     next(err);
@@ -203,16 +203,19 @@ router.get('/p/:id', requireLogin, async (req, res, next) => {
     const id = toId(req.params.id);
     if (!id) return res.status(404).render('error', { title: '글 없음', message: '글을 찾을 수 없어요.' });
 
+    // 지운 글도 행은 남아 있음: 운영자만 볼 수 있고 '삭제된 글' 로 표시, 회원에게는 '글 없음'
     const post = await db.one(
-      `SELECT id, user_id, board, title, body, up_count, down_count, comment_count, view_count, status, created_at
-       FROM posts WHERE id = ? AND status <> 'deleted'`,
+      `SELECT id, user_id, board, title, body, up_count, down_count, comment_count, view_count, status, created_at, deleted_at, deleted_by
+       FROM posts WHERE id = ?`,
       [id]
     );
     const isAdmin = req.user.role === 'admin';
     const isMine = post && post.user_id === req.user.id;
-    if (!post || (post.status !== 'visible' && !isMine && !isAdmin) || !canReadBoard(req.user, post.board)) {
+    if (!post || (post.status === 'deleted' && !isAdmin) || (post.status !== 'visible' && !isMine && !isAdmin) || !canReadBoard(req.user, post.board)) {
       return notFound(res);
     }
+    // 누가 지웠는지 (운영자 화면 표시용)
+    const deletedBy = (uid, ownerId) => (!uid ? '' : uid === ownerId ? '작성자 삭제' : `운영자 삭제 (#${uid})`);
 
     // 조회수: 공개된 글을 열 때마다 1 올림 (새로고침·내 글 포함)
     if (post.status === 'visible') {
@@ -222,14 +225,15 @@ router.get('/p/:id', requireLogin, async (req, res, next) => {
     await markRead(req.user.id, id);
 
     // reply_to_anon: 답글에 단 답글이면 받는 사람의 익명 번호 (그 답글이 지워졌어도 번호는 보여줌)
+    // 운영자는 지운·가린·검토 중 댓글도 모두 봄 (화면에 상태 표시)
     const comments = await db.query(
       `SELECT c.id, c.parent_id, c.reply_to_id, t.anon_no AS reply_to_anon,
-              c.user_id, c.anon_no, c.body, c.up_count, c.down_count, c.status, c.created_at
+              c.user_id, c.anon_no, c.body, c.up_count, c.down_count, c.status, c.created_at, c.deleted_at, c.deleted_by
        FROM comments c
        LEFT JOIN comments t ON t.id = c.reply_to_id
-       WHERE c.post_id = ? AND (c.status = 'visible' OR (c.status = 'pending' AND c.user_id = ?))
+       WHERE c.post_id = ? AND (c.status = 'visible' OR (c.status = 'pending' AND c.user_id = ?) OR ?)
        ORDER BY c.id ASC`,
-      [id, req.user.id]
+      [id, req.user.id, isAdmin ? 1 : 0]
     );
 
     const myVotes = await db.query(
@@ -258,6 +262,8 @@ router.get('/p/:id', requireLogin, async (req, res, next) => {
       down_count: c.down_count,
       status: c.status,
       created_at: c.created_at,
+      deletedAt: isAdmin ? c.deleted_at : null,
+      deletedBy: isAdmin ? deletedBy(c.deleted_by, c.user_id) : '',
       mine: c.user_id === req.user.id,
       myVote: voteMap[`comment:${c.id}`] || 0,
       replyTo: c.reply_to_id && c.reply_to_anon !== null
@@ -286,7 +292,7 @@ router.get('/p/:id', requireLogin, async (req, res, next) => {
 
     res.render('post', {
       title: post.title,
-      post: { ...post, user_id: undefined },
+      post: { ...post, user_id: undefined, deleted_by: undefined, deletedBy: isAdmin ? deletedBy(post.deleted_by, post.user_id) : '' },
       postAuthor: badge(post.user_id),
       isMine,
       isAdmin,
@@ -369,12 +375,13 @@ router.post('/p/:id/comments', requireLogin, requireActive, commentLimiter, asyn
 });
 
 // ── 내 글 / 내 댓글 삭제 ─────────────────────────────────
+//   실제로 지우지 않음: 상태만 'deleted' 로 바꿔 회원에게는 안 보이게 하고, 언제·누가 지웠는지 남김 (운영자는 계속 볼 수 있음)
 router.post('/p/:id/delete', requireLogin, async (req, res, next) => {
   try {
     const id = toId(req.params.id);
     const cond = req.user.role === 'admin' ? '' : ' AND user_id = ?';
-    const params = req.user.role === 'admin' ? [id] : [id, req.user.id];
-    await db.query(`UPDATE posts SET status = 'deleted' WHERE id = ?${cond}`, params);
+    const params = req.user.role === 'admin' ? [req.user.id, id] : [req.user.id, id, req.user.id];
+    await db.query(`UPDATE posts SET status = 'deleted', deleted_at = UTC_TIMESTAMP(), deleted_by = ? WHERE id = ? AND status <> 'deleted'${cond}`, params);
     res.redirect('/forest');
   } catch (err) {
     next(err);
@@ -386,7 +393,7 @@ router.post('/c/:id/delete', requireLogin, async (req, res, next) => {
     const id = toId(req.params.id);
     const c = await db.one('SELECT post_id, user_id FROM comments WHERE id = ?', [id]);
     if (!c || (c.user_id !== req.user.id && req.user.role !== 'admin')) return res.redirect('/');
-    await db.query(`UPDATE comments SET status = 'deleted' WHERE id = ?`, [id]);
+    await db.query(`UPDATE comments SET status = 'deleted', deleted_at = UTC_TIMESTAMP(), deleted_by = ? WHERE id = ? AND status <> 'deleted'`, [req.user.id, id]);
     await refreshCommentCount(c.post_id);
     res.redirect(`/p/${c.post_id}#comments`);
   } catch (err) {

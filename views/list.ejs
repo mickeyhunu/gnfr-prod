@@ -39,7 +39,10 @@
     <section class="lock-note">
       <span class="lock-ico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
       <strong><%= board %>은 <%= board === '여성의숲' ? '여성' : '남성' %> 회원만 볼 수 있어요</strong>
-      <% if (!user.gender) { %>
+      <% if (!user) { %>
+        <p>로그인하고 본인인증으로 성별이 확인되면 내 성별의 숲이 열려요.</p>
+        <a class="btn-pill" href="/login">로그인</a>
+      <% } else if (!user.gender) { %>
         <% if (kcpOn) { %>
           <p>본인인증으로 성별이 확인되면 내 성별의 숲이 열려요.</p>
           <a class="btn-pill" href="/kcp/start?purpose=verify" data-kcp-popup>휴대폰 본인인증</a>

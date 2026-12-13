@@ -37,6 +37,11 @@ const ADDED_COLUMNS = [
   ['comments', 'parent_id', 'INT UNSIGNED NULL AFTER post_id'],
   ['comments', 'reply_to_id', 'INT UNSIGNED NULL AFTER parent_id'],
   ['comments', 'down_count', 'INT UNSIGNED NOT NULL DEFAULT 0 AFTER up_count'],
+  // 글·댓글 삭제 기록 (행은 지우지 않음)
+  ['posts', 'deleted_at', 'DATETIME NULL AFTER created_at'],
+  ['posts', 'deleted_by', 'INT UNSIGNED NULL AFTER deleted_at'],
+  ['comments', 'deleted_at', 'DATETIME NULL AFTER created_at'],
+  ['comments', 'deleted_by', 'INT UNSIGNED NULL AFTER deleted_at'],
   ['reports', 'detail', 'VARCHAR(500) NULL AFTER reason'],
   // 구인 광고
   ['ads', 'kind', "ENUM('ad','job') NOT NULL DEFAULT 'ad' AFTER user_id"],

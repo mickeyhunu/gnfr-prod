@@ -1,13 +1,17 @@
 <%- include('partials/head', { title }) %>
-
+<%# 홈: 각 메뉴의 내용을 모아 보여 줌 (routes/pages.js '/')
+    가계부 → 숲(인기 글·방금 올라온 글) → 광고 %>
 <main class="list">
   <%- include('partials/banner', { banners }) %>
-  <section class="welcome">
-    <strong>오늘 강남은 어땠나요?</strong>
-    <span>글과 댓글은 모두 익명으로 올라가요. 특정인을 알아볼 수 있는 이야기는 피해주세요.</span>
-    <a href="/write">글쓰기</a>
-  </section>
 
+  <%# 가계부: 이번 달 수익 (로그인 전이면 빈 칸 '-'. 누르면 로그인 안내 후 /start) %>
+  <div class="section-head">
+    <h2>가계부</h2>
+    <a href="/ledger">열기</a>
+  </div>
+  <%- include('partials/ledger-preview', { ledgerPreview, won }) %>
+
+  <%# 숲 %>
   <div class="section-head">
     <h2>요즘 인기 글</h2>
     <a href="/forest?tab=hot">핫 게시판</a>
@@ -29,5 +33,20 @@
   <% latest.forEach(function (p) { %>
     <%- include('partials/post-card', { p, rank: null }) %>
   <% }) %>
+
+  <%# 광고: 새로 올라온 광고 %>
+  <div class="section-head">
+    <h2>새로 올라온 광고</h2>
+    <a href="/ads">전체 보기</a>
+  </div>
+  <% if (!ads.length) { %>
+    <p class="empty-sm">아직 올라온 광고가 없어요.</p>
+  <% } else { %>
+    <div class="ad-list">
+      <% ads.forEach(function (a) { %>
+        <%- include('partials/ad-card', { a, coverUrl, catName, dongOf, empTypes, payText }) %>
+      <% }) %>
+    </div>
+  <% } %>
 </main>
 <%- include('partials/foot') %>

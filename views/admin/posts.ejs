@@ -46,6 +46,7 @@
             <span>#<%= it.id %></span>
             <span class="tag"><%= it.board %></span>
             <a href="/admin/users?q=%23<%= it.user_id %>">작성자 #<%= it.user_id %> <%= who(it) %></a>
+            <% if (it.status === 'deleted') { %><span class="admin-meta">🗑 <%= it.deleted_by ? (it.deleted_by === it.user_id ? '작성자가' : '운영자 #' + it.deleted_by + '가') : '' %> 삭제<%= it.deleted_at ? ' · ' + h.timeAgo(it.deleted_at) : '' %></span><% } %>
             <% if (isPost) { %>
               <span>조회 <%= it.view_count %> · 추천 <%= it.up_count %> · 비추 <%= it.down_count %> · 댓글 <%= it.comment_count %></span>
             <% } else { %>

@@ -12,6 +12,7 @@ async function markRead(userId, postId) {
 async function withReadFlags(userId, ...lists) {
   const all = lists.flat();
   const ids = [...new Set(all.map((p) => p.id))];
+  if (!userId) { for (const p of all) p.is_read = false; return; } // 로그인 안 한 방문자
   if (!ids.length) return;
   const rows = await db.query('SELECT post_id FROM post_reads WHERE user_id = ? AND post_id IN (?)', [userId, ids]);
   const read = new Set(rows.map((r) => r.post_id));
