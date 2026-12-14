@@ -9,7 +9,7 @@ const SITE = {
   tagline: '강남에서 일하는 사람들의 19세 이상 익명 커뮤니티',
   description:
     '강남의숲은 강남의밤을 일하며 보내는 사람들을 위한 19세 이상 익명 커뮤니티예요. 가게별 초이스톡을 실시간으로 보는 실시간강남과 도우미, 여섯 개의 숲 게시판, 가계부, 사업자 확인을 거친 광고를 한곳에서 써요.',
-  keywords: ['강남의숲', '강남의밤', '강남 밤', '강남의밤 커뮤니티', '강남 커뮤니티', '강남 익명 커뮤니티', '실시간강남', '강남 초이스', '강남 구인', '강남 광고', '강남 가게 정보', '역삼', '논현', '삼성동', '청담'],
+  keywords: ['강남의숲', '강남의밤', '강남 밤', '강남의밤 커뮤니티', '강남 커뮤니티', '강남 익명 커뮤니티', '실시간강남', '강남 초이스', '강남 구인', '강남 광고', '강남 가게 정보', '역삼', '선릉', '논현', '삼성동', '청담'],
   locale: 'ko_KR',
   // 서비스 지역: 서울 강남구 (강남역 좌표)
   geo: { region: 'KR-11', placename: '서울특별시 강남구', lat: 37.4979, lng: 127.0276 },
@@ -21,10 +21,17 @@ const SITE = {
 // 로그인 없이 볼 수 있고 색인을 허용하는 화면
 const PUBLIC_PAGES = {
   '/start': {
-    title: `${SITE.name} · ${SITE.tagline}`,
+    title: `${SITE.name} · 강남 익명 커뮤니티 · 실시간강남 초이스`,
     description: SITE.description,
     priority: '1.0',
     changefreq: 'weekly',
+    // 시작 화면의 '자주 묻는 질문' (views/start.ejs 에 그대로 보이고 구조화 데이터 FAQPage 로도 들어감)
+    faq: [
+      ['강남의숲은 누가 쓰는 곳인가요?', '역삼·선릉·논현·신사·삼성동·청담 등 강남에서 밤에 일하는 사람들을 위한 19세 이상 익명 커뮤니티예요. 강남의밤 일 이야기, 가게 이야기, 사람 이야기를 이름 없이 나눠요.'],
+      ['실시간강남은 무엇인가요?', '강남 가게별 초이스톡을 실시간으로 모아 보는 화면이에요. 지금 어느 가게에 초이스 새 글이 올라왔는지, 어디가 영업 중인지 한눈에 볼 수 있어요.'],
+      ['강남 구인구직 정보도 볼 수 있나요?', '광고에서 강남 구인구직과 룸·바·라운지, 헤어·메이크업, 홀복, 원룸·숙소 같은 업체 광고를 볼 수 있어요. 국세청에서 계속사업자로 확인된 업체가 직접 올린 광고만 받아요.'],
+      ['가입하면 내 정보가 드러나나요?', '아니요. 19세 이상 여부와 성별만 확인하고, 휴대폰 번호와 이름은 글과 댓글에 표시되지 않아요. 댓글도 글마다 익명1, 익명2처럼 새 번호가 붙어요.'],
+    ],
   },
   '/rules': {
     title: `운영 규칙 · ${SITE.name}`,
@@ -114,6 +121,14 @@ function jsonLdFor(pathname, page) {
     };
   }
   graph.push(webPage);
+  if (page.faq) {
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': abs(pathname) + '#faq',
+      isPartOf: { '@id': abs(pathname) + '#webpage' },
+      mainEntity: page.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+    });
+  }
   return jsonForScript({ '@context': 'https://schema.org', '@graph': graph });
 }
 
@@ -138,6 +153,8 @@ const graphOf = (...items) => jsonForScript({ '@context': 'https://schema.org', 
 const publicBoards = () => config.boards;
 // cat=job 은 업종이 아니라 '구인구직' 묶음 (routes/ads.js)
 const adCategories = () => new Map([['job', '구인구직'], ...config.ads.categories.map((c) => [c.key, c.name])]);
+// 게시판 설명에 넣는 주제 (없으면 '이야기')
+const BOARD_TOPIC = { 자유의숲: '자유로운 이야기', 후기의숲: '강남 가게 후기', 썰의숲: '일하며 겪은 썰', 질문의숲: '일 관련 질문과 답' };
 const forestUrl = (board) => (board ? `/forest?board=${encodeURIComponent(board)}` : '/forest');
 const adsUrl = (cat) => (cat ? `/ads?cat=${encodeURIComponent(cat)}` : '/ads');
 
@@ -146,16 +163,17 @@ function listPage(req) {
   const keys = Object.keys(req.query);
   if (req.path === '/forest') {
     const board = req.query.board;
-    if (keys.length === 0) return { url: '/forest', title: `숲 · ${SITE.name}`, description: `강남에서 일하는 사람들이 익명으로 쓰는 ${publicBoards().join('·')} 최신 글 모음이에요.`, name: '숲' };
+    if (keys.length === 0) return { url: '/forest', title: `강남 익명 커뮤니티 게시판 · 숲 · ${SITE.name}`, description: `강남에서 일하는 사람들이 익명으로 쓰는 ${publicBoards().join('·')} 최신 글 모음이에요. 역삼·선릉·논현·신사·청담 강남의밤 일 이야기와 가게 후기를 나눠요.`, name: '숲' };
     if (keys.length === 1 && typeof board === 'string' && publicBoards().includes(board)) {
-      return { url: forestUrl(board), title: `${board} · ${SITE.name}`, description: `강남의숲 ${board} 게시판: 강남의밤을 보내는 사람들이 익명으로 나누는 이야기 최신 글이에요.`, name: board };
+      return { url: forestUrl(board), title: `${board} · 강남 익명 커뮤니티 · ${SITE.name}`, description: `강남의숲 ${board} 게시판: 강남의밤을 보내는 사람들이 익명으로 나누는 ${BOARD_TOPIC[board] || '이야기'} 최신 글이에요.`, name: board };
     }
   }
   if (req.path === '/ads') {
     const cat = req.query.cat;
     const name = typeof cat === 'string' ? adCategories().get(cat) : null;
-    if (keys.length === 0) return { url: '/ads', title: `광고 · ${SITE.name}`, description: '강남의밤 가게·업체 광고와 구인 모음이에요. 국세청에서 계속사업자로 확인된 업체만 올라와요.', name: '광고' };
-    if (keys.length === 1 && name) return { url: adsUrl(cat), title: `${name} · 광고 · ${SITE.name}`, description: `강남의 ${name} 업체 광고 모음이에요. 사업자 확인을 거친 업체만 올라와요.`, name };
+    if (keys.length === 0) return { url: '/ads', title: `강남 광고 · 구인구직 · ${SITE.name}`, description: '강남의밤 가게·업체 광고와 강남 구인구직 모음이에요. 룸·바·라운지, 헤어·메이크업, 홀복, 원룸·숙소까지 국세청에서 계속사업자로 확인된 업체만 올라와요.', name: '광고' };
+    if (keys.length === 1 && cat === 'job') return { url: adsUrl(cat), title: `강남 구인구직 · 업체 직접 구인 · ${SITE.name}`, description: '강남 구인구직 모음이에요. 사업자 확인을 거친 업체가 직접 올린 구인만 받고, 선불금·소개소 구인은 받지 않아요.', name };
+    if (keys.length === 1 && name) return { url: adsUrl(cat), title: `강남 ${name} · 광고 · ${SITE.name}`, description: `강남 ${name} 업체 광고 모음이에요. 사업자 확인을 거친 업체만 올라와요.`, name };
   }
   return null;
 }
@@ -173,6 +191,7 @@ function seoLocals(req, res, next) {
       description: page.description,
       canonical: abs(req.path),
       jsonLd: jsonLdFor(req.path, page),
+      faq: page.faq,
     };
   } else if (list) {
     res.locals.seo = {
@@ -329,7 +348,7 @@ function llmsTxt() {
     `- 주소: ${baseUrl()}`,
     '- 이용 대상: 만 19세 이상 (휴대폰 본인인증). 청소년 유해매체물로 19세 미만은 이용할 수 없음',
     '- 가입: 일반회원(커뮤니티 이용)과 기업회원(커뮤니티 + 광고·배너 신청). 비밀번호 없이 본인인증만 하는 비회원 로그인도 있음',
-    `- 서비스 지역: ${SITE.geo.placename} 일대 (역삼·논현·삼성·청담·신사·대치 등)`,
+    `- 서비스 지역: ${SITE.geo.placename} 일대 (역삼·선릉·논현·삼성·청담·신사·대치 등)`,
     '- 운영 형태: 익명 커뮤니티. 글과 댓글에는 이름·번호가 표시되지 않고, 댓글은 글마다 익명1, 익명2처럼 새 번호가 붙음',
     '- 로그인 없이 볼 수 있음: 자유의숲·후기의숲·썰의숲·질문의숲 글 목록과 본문, 실시간강남 가게별 초이스톡, 광고 목록과 광고 상세(업체 정보·연락처)',
     '- 로그인해야 볼 수 있음: 댓글, 같은 성별끼리만 보는 여성의숲·남성의숲. 글·댓글 쓰기, 추천·저장·신고도 로그인 후',
@@ -346,7 +365,7 @@ function llmsTxt() {
     '',
     '## 관련 검색어',
     '',
-    '강남의숲, 강남의밤, 강남 밤 커뮤니티, 강남 익명 커뮤니티, 실시간강남, 강남 초이스, 강남 구인, 역삼·논현·삼성동·청담 가게 정보',
+    '강남의숲, 강남의밤, 강남 밤 커뮤니티, 강남 익명 커뮤니티, 실시간강남, 강남 초이스, 강남 구인, 역삼·선릉·논현·삼성동·청담 가게 정보',
     '',
     '## 공개 페이지',
     '',
