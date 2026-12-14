@@ -28,9 +28,11 @@ function icons() {
   return map;
 }
 
-function rankOf(score, role) {
+// isGuest: 비회원은 계급 대신 '비회원'
+function rankOf(score, role, isGuest = false) {
   const map = icons();
   if (role === 'admin') return { name: config.ranks.adminName, level: 'admin', icon: map.admin || null };
+  if (isGuest) return { name: '비회원', level: 'guest', icon: null };
   const tiers = config.ranks.tiers;
   let level = 0;
   for (let i = 0; i < tiers.length; i += 1) if (score >= tiers[i].min) level = i;
@@ -44,7 +46,7 @@ async function getAuthorInfo(userIds) {
   if (!ids.length) return out;
   const p = config.ranks.points;
   const rows = await db.query(
-    `SELECT u.id, u.role, u.gender,
+    `SELECT u.id, u.role, u.gender, u.is_guest,
        (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND status = 'visible') AS posts,
        (SELECT COUNT(*) FROM comments WHERE user_id = u.id AND status = 'visible') AS comments,
        (SELECT COALESCE(SUM(up_count), 0) FROM posts WHERE user_id = u.id AND status = 'visible')
@@ -54,7 +56,7 @@ async function getAuthorInfo(userIds) {
   );
   for (const r of rows) {
     const score = Number(r.posts) * p.post + Number(r.comments) * p.comment + Number(r.ups) * p.up;
-    out.set(r.id, { rank: rankOf(score, r.role), gender: r.gender || null, score });
+    out.set(r.id, { rank: rankOf(score, r.role, !!r.is_guest), gender: r.gender || null, score });
   }
   return out;
 }

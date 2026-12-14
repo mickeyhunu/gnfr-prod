@@ -1,0 +1,48 @@
+<%- include('partials/head', { title, bodyClass: 'start' }) %>
+<%- include('partials/back-bar', { back: '/login', title: '비회원 로그인' }) %>
+<main class="auth-page auth-center">
+  <img class="auth-mark" src="/images/brand/logo.webp" width="1199" height="1312" alt="">
+  <h1>비회원 로그인</h1>
+  <p class="auth-lead">비회원 이용은 <strong>만 19세 이상 여성</strong>만 할 수 있어요.<br>휴대폰 본인확인만 하면 비밀번호 없이 바로 들어가요.</p>
+
+  <form class="auth-form" method="post" action="/auth/guest" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <ul class="guest-notes">
+      <li>글과 댓글에는 계급 대신 <b>비회원</b>으로 표시돼요.</li>
+      <li>브라우저를 닫으면 로그아웃돼요. 다음에도 본인확인으로 들어오면 같은 비회원 계정으로 이어져요.</li>
+      <li>광고 신청은 회원만 할 수 있어요. 나중에 회원가입하면 지금 쓴 글과 댓글이 그대로 이어져요.</li>
+    </ul>
+
+    <div class="agree-box">
+      <label class="check">
+        <input type="checkbox" name="adult" value="yes" required>
+        <span><em>(필수)</em> 만 19세 이상이며, <a href="/rules">운영 규칙</a>에 동의합니다.</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="privacy" value="yes" required>
+        <span><em>(필수)</em> 개인정보 수집·이용에 동의합니다.</span>
+      </label>
+      <details class="agree-detail">
+        <summary>개인정보 수집·이용 내용 보기</summary>
+        <dl>
+          <dt>수집 항목</dt>
+          <dd>휴대폰 번호, 본인인증 정보(이름, 생년월일, 성별, 내·외국인 여부, 통신사, 중복가입 확인정보 CI·DI), 서비스 이용 기록(접속 IP, 접속 일시)</dd>
+          <dt>수집·이용 목적</dt>
+          <dd>비회원 이용, 본인 및 만 19세 이상·여성 여부 확인, 부정 이용 방지, 신고 처리, 법령에 따른 요청 대응</dd>
+          <dt>보유·이용 기간</dt>
+          <dd>비회원 이용을 그만둘 때까지. 다만 관계 법령에서 보관을 정한 경우 그 기간 동안 보관합니다.</dd>
+          <dt>동의를 거부할 권리</dt>
+          <dd>동의를 거부할 수 있으나, 거부하면 비회원으로 이용할 수 없습니다.</dd>
+        </dl>
+        <p>이름, 생년월일 등은 글과 댓글을 포함한 어떤 화면에도 표시되지 않습니다.</p>
+      </details>
+    </div>
+
+    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+
+    <button type="submit" class="btn-primary">휴대폰 본인확인</button>
+  </form>
+
+  <p class="auth-switch">회원이신가요? <a href="/login">로그인</a> · <a href="/signup">회원가입</a></p>
+</main>
+<%- include('partials/foot') %>

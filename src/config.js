@@ -85,14 +85,6 @@ module.exports = {
     // true 이면 서버 시작할 때 버킷이 없으면 만들고 이미지 읽기를 공개함 (IAM 에 버킷 만들기·정책 권한이 있어야 함)
     autoCreateBucket: env('S3_AUTO_CREATE_BUCKET').toLowerCase() === 'true',
   },
-  // 추천인 코드: 가입할 때 꼭 넣어야 함. 회원마다 자기 추천인 코드를 받음
-  // 추천인 코드가 없는 예전 회원은 마이페이지에서 등록하기 전까지 읽기만 가능
-  referral: {
-    // 마스터 코드: 오픈 초기에 누구나 가입할 수 있게 쓰는 공용 코드
-    //   MASTER_REFERRAL_CODE 를 비워두면(MASTER_REFERRAL_CODE=) 마스터 코드로는 가입할 수 없고 회원 추천인 코드로만 가입
-    //   줄 자체가 없으면 'MASTER'. 이미 마스터 코드로 가입한 회원은 그대로 유지
-    masterCode: process.env.MASTER_REFERRAL_CODE === undefined ? 'MASTER' : process.env.MASTER_REFERRAL_CODE.trim().toUpperCase(),
-  },
   sms: {
     provider: process.env.SMS_PROVIDER || 'console',
     solapiKey: process.env.SOLAPI_API_KEY || '',

@@ -4,8 +4,7 @@ const db = require('../db');
 const bannersSvc = require('../services/banners');
 const notify = require('../services/notify');
 const config = require('../config');
-const { requireLogin } = require('../middleware/auth');
-const { resolveReferral, ensureReferralCode } = require('../services/referral');
+const { requireLogin, requireMember } = require('../middleware/auth');
 const { boardFilter } = require('../services/boards');
 const { withReadFlags } = require('../services/reads');
 const rateLimit = require('express-rate-limit');
@@ -444,11 +443,10 @@ async function activityCounts(user) {
 
 router.get('/me', requireLogin, async (req, res, next) => {
   try {
-    const [counts, account, authors, myCode, adRow, support, ledgerPreview] = await Promise.all([
+    const [counts, account, authors, adRow, support, ledgerPreview] = await Promise.all([
       activityCounts(req.user),
-      db.one('SELECT phone, gender, identity_verified_at, created_at FROM users WHERE id = ?', [req.user.id]),
+      db.one('SELECT phone, gender, identity_verified_at, is_biz, created_at FROM users WHERE id = ?', [req.user.id]),
       getAuthorInfo([req.user.id]),
-      ensureReferralCode(req.user.id), // 예전 회원은 여기서 처음 발급
       db.one(
         `SELECT COUNT(*) AS total, COALESCE(SUM(status = 'approved'), 0) AS live, COALESCE(SUM(status = 'pending'), 0) AS pending
          FROM ads WHERE user_id = ? AND status NOT IN ('ended','draft')`,
@@ -458,7 +456,7 @@ router.get('/me', requireLogin, async (req, res, next) => {
       ledger.monthPreview(req.user.id), // 가계부 미리보기 (이번 달 수입·지출·순수익)
     ]);
     // 내 등급 + 다음 등급까지 남은 점수 + 등급 기준표
-    const me = authors.get(req.user.id) || { rank: rankOf(0, req.user.role), score: 0 };
+    const me = authors.get(req.user.id) || { rank: rankOf(0, req.user.role, !!req.user.is_guest), score: 0 };
     const tiers = config.ranks.tiers;
     const lv = typeof me.rank.level === 'number' ? me.rank.level : null; // 운영자는 'admin'
     const nextTier = lv && lv < tiers.length ? tiers[lv] : null;
@@ -487,15 +485,11 @@ router.get('/me', requireLogin, async (req, res, next) => {
         phone: maskPhone(account.phone),
         gender: account.gender === 'M' ? '남성' : account.gender === 'F' ? '여성' : null,
         verified: !!account.identity_verified_at,
+        biz: !!account.is_biz, // 기업회원
         joined: formatDate(account.created_at),
       },
       notice: req.session.meNotice || null,
-      myCode,
-      inviteUrl: `${require('../services/seo').siteOrigin(req)}/r/${myCode}`,
-      viaMaster: !!req.user.referrer_code && req.user.referrer_code === config.referral.masterCode,
-      referralError: req.session.referralError || null,
     });
-    delete req.session.referralError;
     delete req.session.meNotice;
   } catch (err) {
     next(err);
@@ -573,7 +567,7 @@ async function renderEdit(req, res, status, extra = {}) {
   });
 }
 
-router.get('/me/edit', requireLogin, async (req, res, next) => {
+router.get('/me/edit', requireLogin, requireMember, async (req, res, next) => {
   try {
     await renderEdit(req, res, 200);
   } catch (err) {
@@ -581,7 +575,7 @@ router.get('/me/edit', requireLogin, async (req, res, next) => {
   }
 });
 
-router.post('/me/password', requireLogin, editLimiter, async (req, res, next) => {
+router.post('/me/password', requireLogin, requireMember, editLimiter, async (req, res, next) => {
   try {
     const fail = (msg) => renderEdit(req, res, 400, { pwError: msg });
     const user = await db.one('SELECT password_hash FROM users WHERE id = ?', [req.user.id]);
@@ -603,7 +597,7 @@ router.post('/me/password', requireLogin, editLimiter, async (req, res, next) =>
   }
 });
 
-router.post('/me/phone', requireLogin, editLimiter, async (req, res, next) => {
+router.post('/me/phone', requireLogin, requireMember, editLimiter, async (req, res, next) => {
   const newPhone = String(req.body.phone || '').slice(0, 20);
   const fail = (msg) => renderEdit(req, res, 400, { phoneError: msg, newPhone });
   // KCP 본인확인을 쓰면 번호 변경은 /kcp/start?purpose=phone 으로만
@@ -629,19 +623,21 @@ router.post('/me/phone', requireLogin, editLimiter, async (req, res, next) => {
   }
 });
 
-// ── 추천인 코드 나중에 등록 (가입할 때 안 넣은 회원) ──────────────
-router.post('/me/referral', requireLogin, async (req, res, next) => {
+// ── 일반회원 → 기업회원 전환 (비회원·운영자 제외). 전환하면 광고가 게재 중일 때만 이용할 수 있음 ──────────────
+function canSwitchBiz(user) {
+  return user && !user.is_guest && !user.is_biz && user.role !== 'admin';
+}
+router.get('/me/business', requireLogin, (req, res) => {
+  if (!canSwitchBiz(req.user)) return res.redirect('/me');
+  res.render('me-business', { title: '기업회원 전환' });
+});
+router.post('/me/business', requireLogin, async (req, res, next) => {
   try {
-    if (req.user.referrer_code) return res.redirect('/me');
-    const referral = await resolveReferral(req.body.referral);
-    if (!referral || referral.referrerId === req.user.id) {
-      req.session.referralError = '없는 추천인 코드예요. 다시 확인해주세요.';
-      return res.redirect('/me#referral');
-    }
-    await db.query('UPDATE users SET referrer_code = ?, referrer_id = ? WHERE id = ? AND referrer_code IS NULL', [
-      referral.code, referral.referrerId, req.user.id,
-    ]);
-    res.redirect('/me#referral');
+    if (!canSwitchBiz(req.user)) return res.redirect('/me');
+    if (req.body.agree !== 'yes') return res.status(400).render('me-business', { title: '기업회원 전환', error: '안내 내용을 확인하고 체크해주세요.' });
+    await db.query('UPDATE users SET is_biz = 1 WHERE id = ? AND is_guest = 0', [req.user.id]);
+    req.session.meNotice = '기업회원으로 바꿨어요. 광고를 신청해 승인되면 다시 글 보기, 글·댓글 작성을 할 수 있어요.';
+    res.redirect('/me');
   } catch (err) {
     next(err);
   }

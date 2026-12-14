@@ -5,7 +5,10 @@ const express = require('express');
 const multer = require('multer');
 const db = require('../db');
 const csrf = require('../middleware/csrf');
-const { requireLogin, requireActive } = require('../middleware/auth');
+const { requireLogin, requireMember, requireActive: activeOnly } = require('../middleware/auth');
+
+// 배너 신청은 회원만 (비회원 막음)
+const requireActive = [requireMember, activeOnly];
 const banners = require('../services/banners');
 const storesDb = require('../services/stores');
 

@@ -5,9 +5,16 @@
 
   <div class="section-head">
     <h2 id="info-title">내 정보</h2>
-    <a href="/me/edit">정보 수정 ›</a>
+    <% if (!user.is_guest) { %><a href="/me/edit">정보 수정 ›</a><% } %>
   </div>
   <section class="info-box" aria-labelledby="info-title">
+    <% if (user.is_guest) { %>
+    <div class="guest-box">
+      <p><%- include('partials/author-badge', { a: { rank: grade.rank } }) %> 비회원으로 이용 중이에요.</p>
+      <p class="hint">브라우저를 닫으면 로그아웃돼요. 회원가입하면 지금 쓴 글과 댓글이 그대로 이어지고 계급도 올릴 수 있어요.</p>
+      <a href="/signup" class="btn-sm">회원가입하기</a>
+    </div>
+    <% } else { %>
     <div class="grade-box">
       <div class="grade-now">
         <%- include('partials/author-badge', { a: { rank: grade.rank } }) %>
@@ -38,11 +45,14 @@
         <p class="grade-how"><small>운영자는 '<%= grade.adminName %>'으로 표시돼요.</small></p>
       </details>
     </div>
+    <% } %>
     <dl class="info-list">
       <div><dt>휴대폰 번호</dt><dd><%= info.phone || '등록된 번호 없음' %></dd></div>
       <div><dt>성별</dt><dd><%= info.gender || '본인인증 전' %></dd></div>
+      <% if (info.biz) { %><div><dt>회원 구분</dt><dd>기업회원 · <% if (user.bizActive) { %>광고 게재 중<% } else { %><a class="tag-link" href="/ads/new">광고 승인 전 (이용 제한)</a><% } %></dd></div>
+      <% } else if (!user.is_guest && user.role !== 'admin') { %><div><dt>회원 구분</dt><dd>일반회원 · <a class="tag-link" href="/me/business">기업회원으로 전환</a></dd></div><% } %>
       <div><dt>본인인증</dt><dd><% if (info.verified) { %>완료<% } else if (kcpOn) { %><a class="tag-link" href="/kcp/start?purpose=verify" data-kcp-popup>본인인증하기</a><% } else { %>아직 안 했어요<% } %></dd></div>
-      <div><dt>가입일</dt><dd><%= info.joined %></dd></div>
+      <div><dt><%= user.is_guest ? '처음 이용' : '가입일' %></dt><dd><%= info.joined %></dd></div>
     </dl>
   </section>
 
@@ -50,40 +60,6 @@
     <h2>가계부</h2>
   </div>
   <%- include('partials/ledger-preview', { ledgerPreview, won }) %>
-
-  <div class="section-head" id="referral">
-    <h2 id="referral-title">추천인 코드</h2>
-  </div>
-  <section class="referral-box" aria-labelledby="referral-title">
-    <div class="my-code-row">
-      <p class="my-code-main">내 추천인 코드 <b><%= myCode %></b></p>
-      <button type="button" class="btn-sm" data-copy="<%= myCode %>" data-copy-done="코드를 복사했어요">코드 복사</button>
-    </div>
-    <div class="invite-link">
-      <label for="invite-url">초대 링크</label>
-      <div class="invite-row">
-        <input id="invite-url" value="<%= inviteUrl %>" readonly>
-        <button type="button" class="btn-sm" data-copy="<%= inviteUrl %>" data-copy-done="링크를 복사했어요">링크 복사</button>
-      </div>
-      <button type="button" class="btn-text invite-share" data-invite-share="<%= inviteUrl %>" hidden>다른 앱으로 공유하기</button>
-    </div>
-    <p class="hint invite-help">강남의숲은 추천인코드를 통해서만 가입 가능합니다.</p>
-    <p class="copy-status" role="status" aria-live="polite" data-copy-status></p>
-    <div class="referral-joined">
-      <% if (user.referrer_code) { %>
-        <p>가입할 때 넣은 코드 <b><%= user.referrer_code %></b><% if (viaMaster) { %> <small>(오픈 초대 코드)</small><% } %></p>
-      <% } else { %>
-        <p>추천인 코드 없이 가입한 계정이에요. 추천인 코드를 등록해야 글, 댓글, 추천을 할 수 있어요.</p>
-        <form method="post" action="/me/referral" class="referral-form">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <label for="referral" class="sr-only">추천인 코드</label>
-          <input id="referral" name="referral" maxlength="20" placeholder="추천인 코드 입력" autocomplete="off" autocapitalize="characters" required>
-          <button type="submit" class="btn-sm">등록</button>
-        </form>
-        <% if (referralError) { %><p class="error" role="alert"><%= referralError %></p><% } %>
-      <% } %>
-    </div>
-  </section>
 
   <div class="section-head">
     <h2>활동내역</h2>
@@ -94,6 +70,7 @@
     <% }) %>
   </ul>
 
+  <% if (!user.is_guest) { %>
   <div class="section-head">
     <h2>광고</h2>
   </div>
@@ -103,6 +80,7 @@
     <li><a href="/banners/new">배너 광고 신청 <small>›</small></a></li>
     <li><a href="/banners/mine">내 배너 광고 <small>›</small></a></li>
   </ul>
+  <% } %>
 
   <div class="section-head">
     <h2>고객센터</h2>
@@ -129,7 +107,7 @@
     </li>
   </ul>
 
-  <% if (!user.has_password) { %>
+  <% if (!user.has_password && !user.is_guest) { %>
     <p class="account-note">예전 방식(번호·비밀번호 없이)으로 만든 계정이에요. 정보 수정에서 비밀번호를 정해두면 다른 기기에서도 들어올 수 있어요.</p>
   <% } %>
 </main>

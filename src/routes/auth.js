@@ -5,7 +5,6 @@ const { normalizePhone, hashPhone, makeCode, hashCode } = require('../services/p
 const { checkCode } = require('../services/verify');
 const { sendSms } = require('../services/sms');
 const { hashPassword, verifyPassword, checkPasswordRule } = require('../services/password');
-const { resolveReferral, newReferralCode } = require('../services/referral');
 const config = require('../config');
 const kcp = require('../services/kcp');
 const { isAdult, findUserByCi, saveIdentity } = require('../services/identity');
@@ -61,8 +60,8 @@ function logIn(req, res, next, userId, remember = true, to = '/') {
 
 // 로그인 기록 (접속 IP·브라우저). 관리자 › 회원에서 봄. 기록에 실패해도 로그인은 그대로 진행
 //   via: 어디서 로그인했는지 (/auth/login → login, /auth/signup → signup, 관리자 아이디 로그인 → admin 등)
-function recordLogin(req, userId) {
-  const via = req.body && req.body.login_id !== undefined ? 'admin' : String(req.path || '').split('/').filter(Boolean).pop() || null;
+function recordLogin(req, userId, via = null) {
+  via = via || (req.body && req.body.login_id !== undefined ? 'admin' : String(req.path || '').split('/').filter(Boolean).pop() || null);
   db.query('INSERT INTO login_logs (user_id, ip, user_agent, via) VALUES (?, ?, ?, ?)', [
     userId,
     String(req.ip || '').replace(/^::ffff:/, '').slice(0, 45) || null,
@@ -92,8 +91,9 @@ function renderSignup(req, res, status, error, form) {
   res.status(status).render('signup', {
     title: '회원가입',
     error,
-    form: { phone: '', referral: '', invited: false, ...form },
-    verified: v ? { name: v.identity.name, phone: maskPhone(v.identity.phone) } : null,
+    form: { phone: '', ...form },
+    // biz: 기업회원으로 가입. askBiz: 일반회원을 골랐는데 남성 → 기업회원으로 가입할지 묻는 단계부터
+    verified: v ? { name: v.identity.name, phone: maskPhone(v.identity.phone), biz: !!v.bizOk, askBiz: v.identity.gender === 'M' && !v.bizOk } : null,
   });
 }
 
@@ -106,7 +106,7 @@ function renderReset(req, res, status, error, phone) {
   const v = kcp.isReady() && freshKcp(req, 'kcpReset');
   if (!error && req.session.kcpError) error = req.session.kcpError;
   delete req.session.kcpError;
-  res.status(status).render('reset', { title: '비밀번호 찾기', error, phone: phone || '', verified: v ? { phone: v.phone } : null });
+  res.status(status).render('reset', { title: '계정정보 찾기', error, phone: phone || '', verified: v ? { phone: v.phone } : null });
 }
 
 router.get('/start', (req, res) => {
@@ -117,20 +117,34 @@ router.get('/start', (req, res) => {
   res.render('start', { title: '시작하기', needNotice: known ? LOGIN_NEEDS[need] : null });
 });
 
-// 초대 링크: /r/추천인코드 → 그 코드가 입력된 회원가입 화면
-// 시작 화면을 거쳐 가입해도 코드가 남도록 세션에도 기억
-router.get('/r/:code', (req, res) => {
-  const code = String(req.params.code || '').trim().toUpperCase();
-  if (req.user) return res.redirect('/');
-  if (!/^[A-Z0-9]{4,20}$/.test(code)) return res.redirect('/signup');
-  req.session.inviteRef = code;
-  res.redirect('/signup?ref=' + encodeURIComponent(code));
+// 예전 초대 링크(/r/코드): 추천인 코드는 없어졌으니 회원가입 화면으로
+router.get('/r/:code', (req, res) => res.redirect(req.user ? '/' : '/signup'));
+
+// 비회원은 회원가입할 수 있음 (같은 사람이면 비회원 계정이 그대로 회원 계정이 됨)
+router.get('/signup', (req, res) => {
+  if (req.user && !req.user.is_guest) return res.redirect('/');
+  renderSignup(req, res, 200, null, {});
 });
 
-router.get('/signup', (req, res) => {
+// 비회원으로 시작하기 (여성만): 동의 → KCP 본인확인(purpose=guest) → routes/kcp.js 에서 로그인
+function renderGuest(req, res, status, error) {
+  if (!error && req.session.kcpError) error = req.session.kcpError;
+  delete req.session.kcpError;
+  res.status(status).render('guest', { title: '비회원 로그인', error });
+}
+
+router.get('/guest', (req, res) => {
   if (req.user) return res.redirect('/');
-  const ref = String(req.query.ref || req.session.inviteRef || '').trim().slice(0, 20);
-  renderSignup(req, res, 200, null, { referral: ref, invited: !!ref });
+  renderGuest(req, res, 200, null);
+});
+
+router.post('/auth/guest', verifyLimiter, (req, res) => {
+  if (req.user) return res.redirect('/');
+  if (req.body.adult !== 'yes') return renderGuest(req, res, 400, ADULT_ERROR);
+  if (req.body.privacy !== 'yes') return renderGuest(req, res, 400, '개인정보 수집·이용에 동의해야 비회원으로 이용할 수 있어요.');
+  if (!kcp.isReady()) return renderGuest(req, res, 400, '지금은 휴대폰 본인확인을 할 수 없어요. 잠시 후 다시 시도해주세요.');
+  req.session.guestAgreedAt = Date.now(); // 동의한 브라우저만 비회원 본인확인을 시작할 수 있음 (routes/kcp.js)
+  res.redirect('/kcp/start?purpose=guest');
 });
 
 router.get('/login', (req, res) => {
@@ -138,9 +152,22 @@ router.get('/login', (req, res) => {
   renderLogin(res, 200, null, '', true, false, String(req.query.need || ''));
 });
 
-// 회원가입: 본인인증(문자) + 비밀번호 + 추천인 코드(필수: 마스터 코드 또는 회원 추천인 코드)
+// 본인확인 결과가 남성이면: 기업회원으로만 가입할 수 있다고 묻고, [기업회원으로 가입] → 기업회원 가입 화면
+router.post('/signup/business', (req, res) => {
+  const v = kcp.isReady() && freshKcp(req, 'kcpSignup');
+  if (v && v.identity.gender === 'M') v.bizOk = true;
+  res.redirect('/signup');
+});
+// [취소] → 본인확인 결과를 버리고 시작 화면으로
+router.post('/signup/cancel', (req, res) => {
+  delete req.session.kcpSignup;
+  res.redirect('/start');
+});
+
+// 회원가입: 본인인증(KCP, 없으면 문자) + 비밀번호
 router.post('/auth/signup', verifyLimiter, async (req, res, next) => {
-  const form = { phone: String(req.body.phone || ''), referral: String(req.body.referral || '').trim() };
+  if (req.user && !req.user.is_guest) return res.redirect('/');
+  const form = { phone: String(req.body.phone || '') };
   const fail = (message) => renderSignup(req, res, 400, message, form);
 
   try {
@@ -158,46 +185,58 @@ router.post('/auth/signup', verifyLimiter, async (req, res, next) => {
     if (req.body.adult !== 'yes') return fail(ADULT_ERROR);
     if (req.body.privacy !== 'yes') return fail('개인정보 수집·이용에 동의해야 가입할 수 있어요.');
 
-    if (!form.referral) return fail('추천인 코드를 입력해주세요. 추천인 코드가 있어야 가입할 수 있어요.');
-    const referral = await resolveReferral(form.referral);
-    if (!referral) return fail('없는 추천인 코드예요. 다시 확인해주세요.');
-
     const phoneHash = hashPhone(phone);
-    const existing = await db.one('SELECT id, password_hash FROM users WHERE phone_hash = ?', [phoneHash]);
-    if (existing && (existing.password_hash || config.skipPhoneAuth)) {
+    // 비회원으로 쓰던 사람(같은 CI)이면 그 비회원 계정을 회원 계정으로 바꿈 (글·댓글이 그대로 이어짐)
+    const guest = identity && identity.ci ? await db.one('SELECT id FROM users WHERE ci = ? AND is_guest = 1', [identity.ci]) : null;
+    const existing = await db.one('SELECT id, password_hash, is_guest FROM users WHERE phone_hash = ?', [phoneHash]);
+    if (existing && (!guest || existing.id !== guest.id) && (existing.is_guest || existing.password_hash || config.skipPhoneAuth)) {
       return fail('이미 가입된 번호예요. 로그인해주세요.');
     }
 
     if (identity) {
       if (!isAdult(identity.birthDate)) return fail('만 19세 이상만 가입할 수 있어요.');
-      if (await findUserByCi(identity.ci)) return fail('이미 가입한 회원이에요. 로그인하거나 비밀번호 찾기를 해주세요.');
+      const byCi = await findUserByCi(identity.ci);
+      if (byCi && (!guest || byCi.id !== guest.id)) return fail('이미 가입한 회원이에요. 로그인하거나 비밀번호 찾기를 해주세요.');
     } else if (!config.skipPhoneAuth) {
       const codeError = await checkCode(phoneHash, String(req.body.code || '').trim());
       if (codeError) return fail(codeError);
     }
 
+    // 기업회원: 가입 첫 단계에서 골랐거나, 남성이라 기업회원 가입을 확인함. 사업자등록번호는 광고를 신청할 때 확인
+    //   남성은 기업회원으로만 (본인확인 결과의 성별)
+    const isBusiness = !!cert && !!cert.bizOk;
+    if (identity && identity.gender === 'M' && !isBusiness) return res.redirect('/signup'); // 기업회원 가입 확인부터
+
     const passwordHash = await hashPassword(password);
-    const myCode = await newReferralCode(); // 가입하면 누구나 자기 추천인 코드를 받음
     let userId;
-    if (existing) {
+    if (guest) {
+      // 비회원 → 회원: 이번에 본인확인한 번호와 비밀번호로 로그인하게 됨
+      await db.query(
+        `UPDATE users SET phone_hash = ?, phone = ?, password_hash = ?, is_guest = 0, privacy_agreed_at = UTC_TIMESTAMP(), last_login_at = UTC_TIMESTAMP() WHERE id = ?`,
+        [phoneHash, phone, passwordHash, guest.id]
+      );
+      userId = guest.id;
+    } else if (existing) {
       // 예전 문자 인증 방식으로 가입한 회원: 본인인증을 마쳤으니 비밀번호만 새로 정함
       await db.query(
-        `UPDATE users SET phone = ?, password_hash = ?, privacy_agreed_at = UTC_TIMESTAMP(), referrer_code = COALESCE(referrer_code, ?), referrer_id = COALESCE(referrer_id, ?),
-           referral_code = COALESCE(referral_code, ?), last_login_at = UTC_TIMESTAMP() WHERE id = ?`,
-        [phone, passwordHash, referral.code, referral.referrerId, myCode, existing.id]
+        `UPDATE users SET phone = ?, password_hash = ?, privacy_agreed_at = UTC_TIMESTAMP(), last_login_at = UTC_TIMESTAMP() WHERE id = ?`,
+        [phone, passwordHash, existing.id]
       );
       userId = existing.id;
     } else {
       const result = await db.query(
-        `INSERT INTO users (phone_hash, phone, password_hash, referral_code, referrer_code, referrer_id, privacy_agreed_at, last_login_at)
-         VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
-        [phoneHash, phone, passwordHash, myCode, referral.code, referral.referrerId]
+        `INSERT INTO users (phone_hash, phone, password_hash, privacy_agreed_at, last_login_at)
+         VALUES (?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+        [phoneHash, phone, passwordHash]
       );
       userId = result.insertId;
     }
     if (identity) {
       await saveIdentity(userId, identity);
       delete req.session.kcpSignup;
+    }
+    if (isBusiness) {
+      await db.query('UPDATE users SET is_biz = 1 WHERE id = ?', [userId]);
     }
     logIn(req, res, next, userId);
   } catch (err) {
@@ -337,3 +376,4 @@ router.post('/logout', (req, res) => {
 });
 
 module.exports = router;
+module.exports.recordLogin = recordLogin;

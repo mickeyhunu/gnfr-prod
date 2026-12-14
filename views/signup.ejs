@@ -2,15 +2,38 @@
 <%- include('partials/back-bar', { back: '/login', title: '회원가입' }) %>
 <main class="auth-page auth-center">
   <img class="auth-mark" src="/images/brand/logo.webp" width="1199" height="1312" alt="">
-  <h1>회원가입</h1>
+  <h1><%= verified && verified.biz ? '기업회원 가입' : verified && !verified.askBiz ? '일반회원 가입' : '회원가입' %></h1>
   <p class="auth-lead">아이디 없이 휴대폰 번호와 비밀번호로 로그인해요.<br>번호는 글과 댓글에 표시되지 않아요.</p>
 
   <% if (kcpOn && !verified) { %>
-    <%# 1단계: 휴대폰 본인확인 (만 19세 이상 확인 + 중복 가입 확인) %>
+    <%# 1단계: 일반회원 / 기업회원 고르기 → 휴대폰 본인확인 (만 19세 이상 확인 + 중복 가입 확인) %>
     <div class="auth-form">
-      <a class="btn-primary kcp-btn" href="/kcp/start?purpose=signup" data-kcp-popup>휴대폰 본인확인</a>
-      <p class="hint">본인 명의 휴대폰으로 만 19세 이상인지 확인해요. 이름·생년월일 등은 어떤 화면에도 표시되지 않아요.</p>
+      <div class="join-types">
+        <a class="join-type" href="/kcp/start?purpose=signup&amp;type=user" data-kcp-popup>
+          <b>일반회원으로 가입</b>
+          <span>여성 · 가입 후 바로 이용</span>
+        </a>
+        <a class="join-type" href="/kcp/start?purpose=signup&amp;type=biz" data-kcp-popup>
+          <b>기업회원으로 가입</b>
+          <span>가게·업체 · 광고 게재 중 이용</span>
+        </a>
+      </div>
+      <p class="hint">남성은 기업회원으로만 가입할 수 있어요. 일반회원은 나중에 기업회원으로 바꿀 수 있어요.<br>고르면 휴대폰 본인확인으로 넘어가요.</p>
       <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    </div>
+  <% } else if (verified && verified.askBiz) { %>
+    <%# 일반회원을 골랐는데 본인확인 결과 남성: 기업회원으로 가입할지 물어봄 %>
+    <div class="auth-form biz-ask" role="alertdialog" aria-labelledby="biz-ask-title" aria-describedby="biz-ask-text">
+      <p id="biz-ask-title" class="biz-ask-title">남성은 기업회원으로만 가입할 수 있어요</p>
+      <p id="biz-ask-text" class="hint">강남의숲은 여성 및 광고 중인 기업회원만 이용할 수 있어요. 기업회원은 가입한 뒤 광고를 신청해(사업자등록번호 확인) 광고가 승인되어 게재 중일 때 이용할 수 있어요.<br>기업회원으로 가입할까요?</p>
+      <form method="post" action="/signup/business">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn-primary">기업회원으로 가입</button>
+      </form>
+      <form method="post" action="/signup/cancel">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn-ghost">취소</button>
+      </form>
     </div>
   <% } else { %>
 
@@ -37,10 +60,11 @@
       <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="인증번호 6자리" aria-label="인증번호" required>
     <% } %>
 
+    <% if (verified && verified.biz) { %>
+      <p class="hint biz-note">기업회원으로 가입해요. 가입한 뒤 광고를 신청하면 사업자등록번호를 확인하고, 광고가 승인되면 글 보기·글·댓글 작성을 할 수 있어요. 광고가 끝나면 다시 제한돼요.</p>
+    <% } %>
     <input name="password" type="password" autocomplete="new-password" maxlength="64" placeholder="비밀번호 (영문, 숫자 포함 8자 이상)" aria-label="비밀번호" required>
     <input name="password2" type="password" autocomplete="new-password" maxlength="64" placeholder="비밀번호 확인" aria-label="비밀번호 확인" required>
-    <input name="referral" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="추천인 코드" aria-label="추천인 코드" value="<%= form.referral %>" required>
-    <% if (form.invited && form.referral) { %><p class="hint invite-hint">초대 링크로 들어와서 추천인 코드가 입력돼 있어요.</p><% } %>
 
     <div class="agree-box">
       <label class="check">

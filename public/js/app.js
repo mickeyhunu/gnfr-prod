@@ -162,7 +162,7 @@
     }
   });
 
-  // 복사 버튼 (마이페이지 추천인 코드·초대 링크): data-copy 값을 클립보드로
+  // 복사 버튼: data-copy 값을 클립보드로
   var copyText = function (text) {
     // clipboard API 가 없거나(http) 거절되면 예전 방식(execCommand)으로 한 번 더
     if (navigator.clipboard && window.isSecureContext) {
@@ -950,18 +950,6 @@
         }
       };
       syncLicense();
-    }
-
-    // 초대 링크 입력칸을 누르면 전체 선택
-    var inviteInput = document.getElementById('invite-url');
-    if (inviteInput) inviteInput.addEventListener('focus', function () { inviteInput.select(); });
-    // 휴대폰처럼 공유 기능이 있으면 '다른 앱으로 공유하기' 보이기
-    var inviteShare = document.querySelector('[data-invite-share]');
-    if (inviteShare && navigator.share) {
-      inviteShare.hidden = false;
-      inviteShare.addEventListener('click', function () {
-        navigator.share({ title: '강남의숲 초대', text: '강남의숲에 초대해요. 이 링크로 가입하면 추천인 코드가 자동으로 입력돼요.', url: inviteShare.getAttribute('data-invite-share') }).catch(function () {});
-      });
     }
 
     // 팝업이 opener 로 못 옮길 때(브라우저가 연결을 끊은 경우) 같은 사이트 채널로 받음

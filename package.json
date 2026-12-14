@@ -13,7 +13,6 @@
     "setup-db": "node scripts/setup-db.js",
     "make-admin": "node scripts/make-admin.js",
     "admin-account": "node scripts/admin-account.js",
-    "referral-rollout": "node scripts/referral-rollout.js",
     "seed-stores": "node scripts/seed-stores.js",
     "migrate-images": "node scripts/migrate-images.js"
   },

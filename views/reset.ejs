@@ -1,24 +1,27 @@
 <%- include('partials/head', { title, bodyClass: 'start' }) %>
-<%- include('partials/back-bar', { back: '/login', title: '비밀번호 찾기' }) %>
+<%- include('partials/back-bar', { back: '/login', title: '계정정보 찾기' }) %>
 <main class="auth-page auth-center">
   <img class="auth-mark" src="/images/brand/logo.webp" width="1199" height="1312" alt="">
-  <h1>비밀번호 찾기</h1>
-  <p class="auth-lead">가입한 휴대폰 번호로 본인인증을 하면<br>새 비밀번호를 정할 수 있어요.</p>
+  <h1>계정정보 찾기</h1>
+  <p class="auth-lead">본인인증을 하면 내 명의로 가입한 번호를 알려드려요.<br>비밀번호도 새로 정할 수 있어요.</p>
 
   <% if (kcpOn) { %>
     <% if (!verified) { %>
       <div class="auth-form">
         <a class="btn-primary kcp-btn" href="/kcp/start?purpose=reset" data-kcp-popup>휴대폰 본인확인</a>
-        <p class="hint">가입할 때 본인확인한 명의의 휴대폰으로 확인해주세요.</p>
+        <p class="hint">가입할 때 본인확인한 명의로 확인해주세요. 휴대폰 번호를 바꿨어도 명의가 같으면 찾을 수 있어요.</p>
         <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
       </div>
     <% } else { %>
       <form class="auth-form" method="post" action="/auth/reset" novalidate>
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <div class="kcp-done" role="status">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-          <span>본인확인 완료 · 가입한 번호 <%= verified.phone %></span>
+        <div class="found-account" role="status">
+          <span class="found-label">내 명의로 가입한 번호</span>
+          <b class="found-phone"><%= verified.phone %></b>
+          <span class="hint">이 번호와 비밀번호로 로그인해요.</span>
         </div>
+        <a href="/login" class="btn-ghost">이 번호로 로그인하기</a>
+        <p class="found-sub">비밀번호가 기억나지 않으면 새로 정해주세요.</p>
         <input name="password" type="password" autocomplete="new-password" maxlength="64" placeholder="새 비밀번호 (영문, 숫자 포함 8자 이상)" aria-label="새 비밀번호" required>
         <input name="password2" type="password" autocomplete="new-password" maxlength="64" placeholder="새 비밀번호 확인" aria-label="새 비밀번호 확인" required>
         <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>

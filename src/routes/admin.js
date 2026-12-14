@@ -87,7 +87,7 @@ router.get('/', async (req, res, next) => {
       return 0;
     });
     const recentUsers = await db.query(
-      `SELECT id, login_id, real_name, phone, gender, referrer_code, created_at FROM users ORDER BY id DESC LIMIT 5`
+      `SELECT id, login_id, real_name, phone, gender, is_guest, created_at FROM users ORDER BY id DESC LIMIT 5`
     );
     recentUsers.forEach((u) => { u.phoneText = formatPhone(u.phone); });
     const recentPosts = await db.query(
@@ -297,7 +297,7 @@ const LOGIN_LOG_SHOW = 10; // 회원마다 보여 줄 최근 로그인 기록 �
 router.get('/users', async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim().slice(0, 30);
-    const filter = ['banned', 'admin', 'noref'].includes(req.query.filter) ? req.query.filter : '';
+    const filter = ['banned', 'admin', 'guest'].includes(req.query.filter) ? req.query.filter : '';
     const page = Math.max(1, Math.min(500, parseInt(req.query.page, 10) || 1));
     const where = [];
     const params = [];
@@ -318,22 +318,21 @@ router.get('/users', async (req, res, next) => {
         where.push('u.real_name = ?');
         params.push(q);
       } else {
-        // 추천인 코드 (내 코드 또는 가입할 때 넣은 코드) 또는 관리자 아이디
-        where.push('(u.referral_code = ? OR u.referrer_code = ? OR u.login_id = ?)');
-        params.push(q.toUpperCase(), q.toUpperCase(), q);
+        // 관리자 아이디
+        where.push('u.login_id = ?');
+        params.push(q);
       }
     }
     if (filter === 'banned') where.push(`u.status = 'banned'`);
     if (filter === 'admin') where.push(`u.role = 'admin'`);
-    if (filter === 'noref') where.push(`u.referrer_code IS NULL AND u.role <> 'admin'`);
+    if (filter === 'guest') where.push('u.is_guest = 1');
     const rows = await db.query(
-      `SELECT u.id, u.login_id, u.phone, u.real_name, u.birth_date, u.carrier, u.is_foreigner, u.gender, u.role, u.status, u.referral_code, u.referrer_code,
+      `SELECT u.id, u.login_id, u.phone, u.real_name, u.birth_date, u.carrier, u.is_foreigner, u.gender, u.role, u.status, u.is_guest, u.is_biz,
               u.identity_verified_at, u.created_at, u.last_login_at,
               (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id AND p.status <> 'deleted') AS posts,
               (SELECT COUNT(*) FROM comments c WHERE c.user_id = u.id AND c.status <> 'deleted') AS comments,
               (SELECT COUNT(*) FROM reports r JOIN posts p ON r.target_type = 'post' AND p.id = r.target_id WHERE p.user_id = u.id) +
-              (SELECT COUNT(*) FROM reports r JOIN comments c ON r.target_type = 'comment' AND c.id = r.target_id WHERE c.user_id = u.id) AS reported,
-              (SELECT COUNT(*) FROM users x WHERE x.referrer_id = u.id) AS invited
+              (SELECT COUNT(*) FROM reports r JOIN comments c ON r.target_type = 'comment' AND c.id = r.target_id WHERE c.user_id = u.id) AS reported
        FROM users u ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
        ORDER BY u.id DESC LIMIT ? OFFSET ?`,
       [...params, USER_PAGE + 1, (page - 1) * USER_PAGE]

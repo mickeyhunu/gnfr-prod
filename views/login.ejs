@@ -23,7 +23,7 @@
     <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
 
     <button type="submit" class="btn-primary">로그인</button>
-    <% if (!idMode) { %><p class="auth-links"><a href="/reset">비밀번호를 잊으셨나요?</a></p><% } %>
+    <% if (!idMode) { %><p class="auth-links"><a href="/guest">비회원 로그인</a><span aria-hidden="true">·</span><a href="/reset">계정정보 찾기</a></p><% } %>
   </form>
 
   <% if (!idMode) { %><p class="auth-switch">처음이신가요? <a href="/signup">19세 인증으로 가입하기</a></p><% } %>

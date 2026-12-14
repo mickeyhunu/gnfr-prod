@@ -10,6 +10,7 @@ const db = require('../db');
 const kcp = require('../services/kcp');
 const { hashPhone } = require('../services/phone');
 const { isAdult, findUserByCi, saveIdentity } = require('../services/identity');
+const { recordLogin } = require('./auth');
 
 const router = express.Router();
 
@@ -17,9 +18,16 @@ const startLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 20, standardHe
 
 const ADULT_ERROR = '만 19세 이상만 이용할 수 있어요.';
 const LOGIN_PURPOSES = ['phone', 'verify'];
-const BACK = { signup: '/signup', reset: '/reset', phone: '/me', verify: '/me' };
+const BACK = { signup: '/signup', reset: '/reset', phone: '/me', verify: '/me', guest: '/guest' };
+const GUEST_AGREE_TTL_MS = 15 * 60 * 1000; // /guest 에서 동의하고 이 시간 안에 본인확인을 시작해야 함
 
-const maskPhone = (p) => (p ? `${p.slice(0, 3)}-****-${p.slice(-4)}` : '');
+// 계정정보 찾기: 본인확인한 사람에게는 가입한 번호를 그대로 보여줌
+const formatPhone = (p) => {
+  const d = String(p || '').replace(/\D/g, '');
+  if (d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+  return d;
+};
 
 // 결과 화면으로 이동. 팝업이면 원래 창을 옮기고 팝업은 닫음
 function go(req, res, to) {
@@ -43,8 +51,12 @@ router.get('/kcp/start', startLimiter, async (req, res, next) => {
   else delete req.session.kcpPopup;
   if (!purpose) return go(req, res, '/');
   if (LOGIN_PURPOSES.includes(purpose) && !req.user) return go(req, res, '/start');
-  if (!LOGIN_PURPOSES.includes(purpose) && req.user) return go(req, res, '/');
+  if (LOGIN_PURPOSES.includes(purpose) && req.user.is_guest) return go(req, res, '/me'); // 비회원은 번호 변경·본인인증 없음
+  // 로그인 전 용도. 비회원은 회원가입(같은 계정을 회원으로 바꿈)만 할 수 있음
+  if (!LOGIN_PURPOSES.includes(purpose) && req.user && !(purpose === 'signup' && req.user.is_guest)) return go(req, res, '/');
+  if (purpose === 'guest' && !(Date.now() - (req.session.guestAgreedAt || 0) < GUEST_AGREE_TTL_MS)) return go(req, res, '/guest');
   if (!kcp.isReady()) return backWithError(req, res, purpose, '지금은 휴대폰 본인확인을 할 수 없어요. 잠시 후 다시 시도해주세요.');
+  if (purpose === 'signup') req.session.signupType = req.query.type === 'biz' ? 'biz' : 'user'; // 가입 첫 단계에서 고른 회원 종류
   try {
     const r = await kcp.register(purpose, req.user ? req.user.id : null);
     req.session.kcpOrdr = r.ordr; // 결과는 이 브라우저(세션)에서만 꺼낼 수 있음
@@ -87,24 +99,30 @@ router.get('/kcp/done', async (req, res, next) => {
 
     if (purpose === 'signup') {
       if (!isAdult(identity.birthDate)) return backWithError(req, res, purpose, ADULT_ERROR);
-      if (await findUserByCi(identity.ci)) return backWithError(req, res, purpose, '이미 가입한 회원이에요. 로그인하거나 비밀번호 찾기를 해주세요.');
+      const byCi = await findUserByCi(identity.ci);
+      if (byCi && !byCi.is_guest) return backWithError(req, res, purpose, '이미 가입한 회원이에요. 로그인하거나 비밀번호 찾기를 해주세요.');
       const byPhone = await db.one('SELECT id, password_hash FROM users WHERE phone_hash = ?', [hashPhone(identity.phone)]);
       if (byPhone && byPhone.password_hash) return backWithError(req, res, purpose, '이미 가입된 번호예요. 로그인하거나 비밀번호 찾기를 해주세요.');
-      req.session.kcpSignup = { identity, at };
+      // bizOk: 기업회원으로 가입 (첫 단계에서 기업회원을 고름). 일반회원을 골랐는데 남성이면 가입 화면에서 다시 물어봄
+      req.session.kcpSignup = { identity, at, bizOk: req.session.signupType === 'biz' };
+      delete req.session.signupType;
       return go(req, res, '/signup');
     }
 
     if (purpose === 'reset') {
       // 본인확인한 사람(CI)의 계정. 본인인증 전 예전 계정은 번호로 찾되, 다른 사람이 본인인증한 계정이면 안 됨 (번호가 다른 사람에게 넘어간 경우)
-      const byCi = await db.one('SELECT id, phone FROM users WHERE ci = ?', [identity.ci]);
-      const byPhone = byCi ? null : await db.one('SELECT id, phone, ci FROM users WHERE phone_hash = ?', [hashPhone(identity.phone)]);
+      // 비회원 계정은 비밀번호가 없으니 비밀번호 찾기 대상이 아님
+      const byCi = await db.one('SELECT id, phone FROM users WHERE ci = ? AND is_guest = 0', [identity.ci]);
+      const byPhone = byCi ? null : await db.one('SELECT id, phone, ci FROM users WHERE phone_hash = ? AND is_guest = 0', [hashPhone(identity.phone)]);
       const user = byCi || (byPhone && !byPhone.ci ? byPhone : null);
       if (!user) return backWithError(req, res, purpose, '본인확인한 정보로 가입한 회원이 없어요. 회원가입을 해주세요.');
       // 본인인증 전 계정이면 이번 본인확인 정보를 저장 (번호는 이미 같음)
       if (!byCi && isAdult(identity.birthDate)) await saveIdentity(user.id, { ...identity, phone: null });
-      req.session.kcpReset = { userId: user.id, phone: maskPhone(user.phone || identity.phone), at };
+      req.session.kcpReset = { userId: user.id, phone: formatPhone(user.phone || identity.phone), at };
       return go(req, res, '/reset');
     }
+
+    if (purpose === 'guest') return guestLogin(req, res, next, identity);
 
     const me = await db.one('SELECT id, phone, ci FROM users WHERE id = ?', [req.user.id]);
     if (me.ci && me.ci !== identity.ci) return backWithError(req, res, purpose, '이 계정으로 본인확인한 사람과 다른 사람이에요.');
@@ -133,6 +151,52 @@ router.get('/kcp/done', async (req, res, next) => {
     next(err);
   }
 });
+
+// 비회원 로그인: 만 19세 이상 여성만. 같은 사람(CI)이면 예전 비회원 계정으로, 처음이면 새로 만듦
+//   회원으로 가입한 사람은 비회원으로 들어올 수 없음 (번호·비밀번호로 로그인)
+//   브라우저를 닫으면 로그아웃되는 세션 쿠키로 로그인
+async function guestLogin(req, res, next, identity) {
+  const purpose = 'guest';
+  if (!isAdult(identity.birthDate)) return backWithError(req, res, purpose, ADULT_ERROR);
+  if (identity.gender !== 'F') {
+    // 남성: 안내를 띄우고, 이 브라우저는 로그인 전까지 시작·로그인·가입 화면 말고는 못 씀 (app.js)
+    req.session.maleDenied = true;
+    return go(req, res, '/start?need=denied');
+  }
+  const byCi = await findUserByCi(identity.ci);
+  if (byCi && !byCi.is_guest) return backWithError(req, res, purpose, '이미 가입한 회원이에요. 휴대폰 번호와 비밀번호로 로그인해주세요.');
+  let userId = byCi ? byCi.id : null;
+  if (userId) {
+    await db.query('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?', [userId]);
+    await saveIdentity(userId, { ...identity, phone: null }); // 로그인 키(번호)는 처음 그대로
+  } else {
+    const phoneHash = hashPhone(identity.phone);
+    if (await db.one('SELECT id FROM users WHERE phone_hash = ?', [phoneHash])) {
+      return backWithError(req, res, purpose, '이 번호로 가입한 회원이 있어요. 휴대폰 번호와 비밀번호로 로그인해주세요.');
+    }
+    const r = await db.query(
+      `INSERT INTO users (phone_hash, phone, is_guest, privacy_agreed_at, last_login_at) VALUES (?, ?, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+      [phoneHash, identity.phone]
+    );
+    userId = r.insertId;
+    await saveIdentity(userId, identity);
+  }
+  // 세션 고정 공격 방지: 새 세션으로. 팝업 여부는 새 세션에도 넘겨서 go() 가 원래 창을 옮기게 함
+  const popup = !!req.session.kcpPopup;
+  const back = req.session.returnTo;
+  const to = typeof back === 'string' && /^\/(?![\/\\])/.test(back) ? back : '/';
+  req.session.regenerate((err) => {
+    if (err) return next(err);
+    req.session.userId = userId;
+    req.session.cookie.expires = false;
+    if (popup) req.session.kcpPopup = true;
+    req.session.save((err2) => {
+      if (err2) return next(err2);
+      recordLogin(req, userId, 'guest');
+      go(req, res, to);
+    });
+  });
+}
 
 module.exports = router;
 module.exports.callback = callback;

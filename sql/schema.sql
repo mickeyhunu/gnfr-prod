@@ -5,7 +5,9 @@
 
 -- 회원: 로그인은 전화번호 + 비밀번호. phone_hash 는 번호로 회원을 찾는 키(HMAC-SHA256), phone 은 번호 원문
 -- real_name ~ identity_verified_at: 본인인증(PASS 등)으로 받은 정보. 화면에는 표시하지 않고 보관만 함
--- referral_code = 이 회원이 남에게 주는 추천인 코드, referrer_code = 가입할 때 입력한 추천인 코드
+-- referral_code, referrer_code, referrer_id: 예전 추천인 코드 기능의 기록 (지금은 쓰지 않음)
+-- is_biz = 1: 기업회원 (남성은 기업회원으로만 가입. 사업자등록번호는 광고를 신청할 때 확인. 광고가 게재 중일 때만 이용)
+-- is_guest = 1: 비회원 (여성만, 비밀번호 없이 KCP 본인확인으로만 들어옴. 같은 사람(CI)이면 같은 계정)
 -- login_id: 번호 없이 아이디로 들어오는 관리자 계정만 씀 (npm run admin-account). 이때 phone_hash 는 아이디로 만든 값
 CREATE TABLE IF NOT EXISTS users (
   id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -27,6 +29,8 @@ CREATE TABLE IF NOT EXISTS users (
   privacy_agreed_at DATETIME NULL,
   role          ENUM('user','admin')     NOT NULL DEFAULT 'user',
   status        ENUM('active','banned')  NOT NULL DEFAULT 'active',
+  is_guest      TINYINT(1)   NOT NULL DEFAULT 0,
+  is_biz        TINYINT(1)   NOT NULL DEFAULT 0,
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_login_at DATETIME     NULL,
   UNIQUE KEY uq_users_phone (phone_hash),

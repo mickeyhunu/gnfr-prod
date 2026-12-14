@@ -9,7 +9,10 @@ const multer = require('multer');
 const db = require('../db');
 const config = require('../config');
 const csrf = require('../middleware/csrf');
-const { requireLogin, requireActive } = require('../middleware/auth');
+const { requireLogin, requireMember, requireActive: activeOnly } = require('../middleware/auth');
+
+// 광고 신청·수정은 회원만 (비회원 막음)
+const requireActive = [requireMember, activeOnly];
 const nts = require('../services/nts');
 const ads = require('../services/ads');
 const richtext = require('../services/richtext');

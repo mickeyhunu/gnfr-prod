@@ -1,0 +1,16 @@
+<%- include('partials/head', { title }) %>
+<main class="error-page biz-wait">
+  <h1><%= title %></h1>
+  <p class="biz-wait-lead">강남의숲은 여성 및 광고중인 기업회원만 이용 가능합니다.</p>
+  <p><%= message %></p>
+  <div class="biz-wait-acts">
+    <% if (state === 'pending') { %>
+      <a href="/ads/mine" class="btn-primary">내 광고 보기</a>
+    <% } else { %>
+      <a href="/ads/new" class="btn-primary">광고 신청하기</a>
+      <a href="/ads/mine" class="btn-ghost">내 광고</a>
+    <% } %>
+    <a href="/me" class="btn-ghost">마이페이지</a>
+  </div>
+</main>
+<%- include('partials/foot') %>

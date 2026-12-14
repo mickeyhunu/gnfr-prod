@@ -1,0 +1,25 @@
+<%- include('partials/head', { title }) %>
+<%- include('partials/back-bar', { back: '/me', title: '기업회원 전환' }) %>
+<main class="auth-page auth-center">
+  <h1>기업회원으로 전환</h1>
+  <p class="auth-lead">가게·업체를 운영한다면 기업회원으로 바꿔 광고를 올릴 수 있어요.</p>
+
+  <form class="auth-form" method="post" action="/me/business" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <ul class="guest-notes">
+      <li>기업회원은 <b>광고가 승인되어 게재 중일 때만</b> 글 보기, 글·댓글 작성을 할 수 있어요.</li>
+      <li>전환하면 광고가 승인되기 전까지는 마이페이지와 광고 신청·관리만 쓸 수 있어요.</li>
+      <li>사업자등록번호는 광고를 신청할 때 국세청으로 확인해요.</li>
+      <li>광고가 끝나면 다시 이용이 제한돼요.</li>
+    </ul>
+    <label class="check">
+      <input type="checkbox" name="agree" value="yes" required>
+      <span>위 내용을 확인했고 기업회원으로 전환합니다.</span>
+    </label>
+    <% if (locals.error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <button type="submit" class="btn-primary">기업회원으로 전환</button>
+  </form>
+
+  <p class="auth-switch"><a href="/me">마이페이지로 돌아가기</a></p>
+</main>
+<%- include('partials/foot') %>

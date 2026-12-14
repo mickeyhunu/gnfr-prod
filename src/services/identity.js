@@ -42,7 +42,7 @@ function isAdult(birthDate, now = new Date()) {
 // 같은 사람(CI)으로 이미 가입한 회원
 async function findUserByCi(ci) {
   if (!ci) return null;
-  return db.one('SELECT id, status FROM users WHERE ci = ?', [ci]);
+  return db.one('SELECT id, status, is_guest FROM users WHERE ci = ?', [ci]);
 }
 
 // 본인인증 정보 저장 (빈 값은 기존 값을 지우지 않음)

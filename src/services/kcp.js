@@ -15,7 +15,7 @@ const { normalizePhone } = require('./phone');
 
 const TIMEOUT_MS = 10000;
 const CERT_TTL_MIN = 15; // 거래등록부터 결과 사용까지 허용 시간
-const PURPOSES = ['signup', 'reset', 'phone', 'verify'];
+const PURPOSES = ['signup', 'reset', 'phone', 'verify', 'guest'];
 
 const host = () => config.kcp.apiHost || (config.kcp.production ? 'https://cert.kcp.co.kr' : 'https://testcert.kcp.co.kr');
 

@@ -33,6 +33,8 @@ const ADDED_COLUMNS = [
   ['users', 'di', 'VARCHAR(255) NULL AFTER ci'],
   ['users', 'identity_verified_at', 'DATETIME NULL AFTER di'],
   ['users', 'privacy_agreed_at', 'DATETIME NULL AFTER identity_verified_at'],
+  ['users', 'is_guest', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER status'], // 비회원
+  ['users', 'is_biz', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_guest'], // 기업회원 (남성 가입)
   ['posts', 'view_count', 'INT UNSIGNED NOT NULL DEFAULT 0 AFTER comment_count'],
   ['comments', 'parent_id', 'INT UNSIGNED NULL AFTER post_id'],
   ['comments', 'reply_to_id', 'INT UNSIGNED NULL AFTER parent_id'],

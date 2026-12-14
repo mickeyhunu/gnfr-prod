@@ -146,6 +146,7 @@ button:disabled { cursor: default; opacity: .55; }
 .auth-links { margin: 2px 0 0; text-align: center; font-size: 13px; }
 .auth-links a, .auth-switch a { text-decoration: none; }
 .auth-links a { color: var(--muted); }
+.auth-links span { margin: 0 8px; color: var(--line); }
 .auth-links a:hover { color: var(--ink); }
 .auth-switch { margin: 28px 0 0; text-align: center; font-size: 15px; color: var(--ink-2); }
 .auth-switch a { font-weight: 700; color: var(--green); }
@@ -253,15 +254,29 @@ button:disabled { cursor: default; opacity: .55; }
 .agree-detail dd { margin: 2px 0 10px; }
 .agree-detail p { margin: 8px 0 0; }
 
-/* 추천인 코드 */
-.referral-strip { display: block; padding: 10px 20px; background: var(--hot-tint); color: #7A2A08; font-size: 13px; font-weight: 600; text-decoration: none; border-bottom: 1px solid #F3D3C4; }
-.referral-strip:hover { color: #7A2A08; }
-.referral-box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.referral-box p { margin: 0; font-size: 14px; color: var(--ink-2); }
-.referral-form { display: flex; gap: 8px; margin: 0; }
-.referral-form input { flex: 1; min-width: 0; height: 40px; border: 1px solid var(--field); border-radius: 10px; padding: 0 12px; background: var(--card); text-transform: uppercase; }
-.referral-form .btn-sm { height: 40px; }
 .auth-form { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.found-account { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px; border-radius: 12px; background: var(--green-tint); text-align: center; }
+.found-label { font-size: 13px; color: var(--green-dark); font-weight: 600; }
+.found-phone { font-size: 22px; letter-spacing: .02em; color: var(--ink); }
+.found-account .hint { font-size: 12px; color: var(--muted); }
+.found-sub { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.biz-wait-lead { font-weight: 600; color: var(--ink); }
+.biz-wait-acts { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 320px; }
+.biz-ask { gap: 12px; }
+.biz-ask form { margin: 0; display: flex; flex-direction: column; }
+.biz-ask .btn-ghost { width: 100%; border: 0; background: none; cursor: pointer; }
+.biz-ask-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); text-align: center; }
+.biz-ask .hint { margin: 0 0 4px; text-align: center; line-height: 1.6; }
+.join-types { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.join-type { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); text-decoration: none; color: var(--ink); }
+.join-type:hover { border-color: var(--green); }
+.join-type b { font-size: 16px; color: var(--green-dark); }
+.join-type span { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.biz-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--line-2); line-height: 1.6; }
+.guest-notes { margin: 0; padding: 12px 14px 12px 30px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.guest-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.guest-box p { margin: 0; font-size: 14px; color: var(--ink-2); }
+.guest-box .hint { font-size: 12px; color: var(--muted); }
 .auth-form label { font-size: 13px; font-weight: 600; }
 .auth-form .row { display: flex; gap: 8px; }
 .auth-form input {
@@ -731,6 +746,7 @@ a.ad-card:hover { color: var(--ink); border-color: var(--field); }
 .rank-badge { gap: 3px; background: var(--line-2); color: var(--ink-2); }
 .rank-badge img { display: block; width: 16px; height: 16px; margin-left: -2px; object-fit: contain; }
 /* 씨앗 → 숲: 흙색에서 점점 짙은 초록으로 */
+.rank-badge.lv-guest { background: var(--line-2); color: var(--muted); }
 .rank-badge.lv-1 { background: #F1EBE0; color: #8A6E4B; }
 .rank-badge.lv-2 { background: #EEF5E2; color: #5E8F2E; }
 .rank-badge.lv-3 { background: #E4F2DA; color: #4C8A2A; }
@@ -829,22 +845,8 @@ a.my-comment:hover { border-color: var(--field); }
 .grade-table td:last-child, .grade-table th:last-child { text-align: right; }
 .grade-table tr.is-mine td { background: var(--green-tint); font-weight: 700; }
 .grade-table small { color: var(--green-dark); font-size: 11px; }
-.my-code-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.referral-box .my-code-main b { font-size: 20px; letter-spacing: .1em; color: var(--green); }
-.referral-joined { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line-2); }
-.referral-joined small { color: var(--muted); font-size: 12px; }
-.my-code-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.invite-link { display: flex; flex-direction: column; gap: 6px; }
-.invite-link label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.invite-row { display: flex; gap: 8px; }
-.invite-row input { flex: 1; min-width: 0; height: 40px; border: 1px solid var(--field); border-radius: 10px; padding: 0 12px; background: var(--ground); color: var(--ink-2); font-size: 13px; }
-.invite-row .btn-sm, .my-code-row .btn-sm { height: 40px; flex: none; }
-.invite-share { align-self: flex-start; font-size: 13px; color: var(--green-dark); font-weight: 600; text-decoration: underline; }
-.invite-share[hidden] { display: none; }
-.invite-help { font-size: 12px; }
 .copy-status { margin: 0; font-size: 12px; color: var(--green-dark); min-height: 0; }
 .copy-status:empty { display: none; }
-.invite-hint { color: var(--green-dark); }
 
 /* 고객센터: 문의내역·신고 내역 */
 .mine-head .back-link { margin: 0; }

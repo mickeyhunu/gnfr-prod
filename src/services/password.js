@@ -26,12 +26,4 @@ function checkPasswordRule(password) {
   return null;
 }
 
-// 추천인 코드: 헷갈리는 글자(0, O, 1, I) 뺀 6자리
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-function makeReferralCode() {
-  let code = '';
-  for (let i = 0; i < 6; i += 1) code += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
-  return code;
-}
-
-module.exports = { hashPassword, verifyPassword, checkPasswordRule, makeReferralCode };
+module.exports = { hashPassword, verifyPassword, checkPasswordRule };
