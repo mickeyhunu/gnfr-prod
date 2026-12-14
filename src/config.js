@@ -52,6 +52,8 @@ module.exports = {
     google: (process.env.GOOGLE_SITE_VERIFICATION || '').trim(),
     naver: (process.env.NAVER_SITE_VERIFICATION || '').trim(),
     bing: (process.env.BING_SITE_VERIFICATION || '').trim(),
+    // 다음 웹마스터도구 PIN 코드 (robots.txt 맨 위에 들어감). "#DaumWebMasterTool:..." 줄 전체 또는 그 뒤 값만 넣어도 됨
+    daum: (process.env.DAUM_WEBMASTER_TOOL || '').trim().replace(/^#?DaumWebMasterTool:/i, ''),
   },
   // 카카오맵 JavaScript 키 (실시간강남 지도 보기). 비어 있으면 지도 대신 안내 문구
   kakaoJsKey: (process.env.KAKAO_JAVASCRIPT_KEY || '').trim(),

@@ -280,6 +280,9 @@ const PREVIEW_BOTS = ['kakaotalk-scrap', 'Kakao-Agent', 'facebookexternalhit', '
 
 function robotsTxt() {
   const lines = [];
+  // 다음 웹마스터도구 소유 확인 (값이 있을 때만)
+  const daumPin = config.siteVerification.daum;
+  if (daumPin) lines.push(`#DaumWebMasterTool:${daumPin}`, '');
   PREVIEW_BOTS.forEach((b) => lines.push(`User-agent: ${b}`));
   lines.push('Allow: /', '');
   lines.push('User-agent: *');
