@@ -8,8 +8,8 @@ const SITE = {
   alternateName: ['Gangnam Forest', '강남의 숲'],
   tagline: '강남에서 일하는 사람들의 19세 이상 익명 커뮤니티',
   description:
-    '강남의숲은 강남에서 일하는 사람들을 위한 19세 이상 익명 커뮤니티예요. 가게별 초이스톡을 실시간으로 보는 실시간강남과 도우미, 여섯 개의 숲 게시판, 가계부, 사업자 확인을 거친 광고를 한곳에서 써요.',
-  keywords: ['강남의숲', '강남 커뮤니티', '강남 익명 커뮤니티', '실시간강남', '강남 초이스', '강남 구인', '강남 광고', '강남 가게 정보', '역삼', '논현', '삼성동', '청담'],
+    '강남의숲은 강남의밤을 일하며 보내는 사람들을 위한 19세 이상 익명 커뮤니티예요. 가게별 초이스톡을 실시간으로 보는 실시간강남과 도우미, 여섯 개의 숲 게시판, 가계부, 사업자 확인을 거친 광고를 한곳에서 써요.',
+  keywords: ['강남의숲', '강남의밤', '강남 밤', '강남의밤 커뮤니티', '강남 커뮤니티', '강남 익명 커뮤니티', '실시간강남', '강남 초이스', '강남 구인', '강남 광고', '강남 가게 정보', '역삼', '논현', '삼성동', '청담'],
   locale: 'ko_KR',
   // 서비스 지역: 서울 강남구 (강남역 좌표)
   geo: { region: 'KR-11', placename: '서울특별시 강남구', lat: 37.4979, lng: 127.0276 },
@@ -148,13 +148,13 @@ function listPage(req) {
     const board = req.query.board;
     if (keys.length === 0) return { url: '/forest', title: `숲 · ${SITE.name}`, description: `강남에서 일하는 사람들이 익명으로 쓰는 ${publicBoards().join('·')} 최신 글 모음이에요.`, name: '숲' };
     if (keys.length === 1 && typeof board === 'string' && publicBoards().includes(board)) {
-      return { url: forestUrl(board), title: `${board} · ${SITE.name}`, description: `강남의숲 ${board} 게시판: 강남에서 일하는 사람들이 익명으로 나누는 이야기 최신 글이에요.`, name: board };
+      return { url: forestUrl(board), title: `${board} · ${SITE.name}`, description: `강남의숲 ${board} 게시판: 강남의밤을 보내는 사람들이 익명으로 나누는 이야기 최신 글이에요.`, name: board };
     }
   }
   if (req.path === '/ads') {
     const cat = req.query.cat;
     const name = typeof cat === 'string' ? adCategories().get(cat) : null;
-    if (keys.length === 0) return { url: '/ads', title: `광고 · ${SITE.name}`, description: '강남 가게·업체 광고와 구인 모음이에요. 국세청에서 계속사업자로 확인된 업체만 올라와요.', name: '광고' };
+    if (keys.length === 0) return { url: '/ads', title: `광고 · ${SITE.name}`, description: '강남의밤 가게·업체 광고와 구인 모음이에요. 국세청에서 계속사업자로 확인된 업체만 올라와요.', name: '광고' };
     if (keys.length === 1 && name) return { url: adsUrl(cat), title: `${name} · 광고 · ${SITE.name}`, description: `강남의 ${name} 업체 광고 모음이에요. 사업자 확인을 거친 업체만 올라와요.`, name };
   }
   return null;
@@ -340,6 +340,10 @@ function llmsTxt() {
     '- 광고·구인구직: 기업회원이 무료로 올리는 광고. 국세청에서 계속사업자로 확인된 업체만 등록할 수 있고 선불금·불법 광고는 받지 않음',
     '- 안전: 특정인을 알아볼 수 있는 글·불법 광고는 신고가 쌓이면 자동으로 숨겨지고, 커뮤니티 안 광고 활동은 제재 대상',
     '- 고객센터: 1:1 문의와 신고 처리 내역 확인',
+    '',
+    '## 관련 검색어',
+    '',
+    '강남의숲, 강남의밤, 강남 밤 커뮤니티, 강남 익명 커뮤니티, 실시간강남, 강남 초이스, 강남 구인, 역삼·논현·삼성동·청담 가게 정보',
     '',
     '## 공개 페이지',
     '',
