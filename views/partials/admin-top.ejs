@@ -10,6 +10,8 @@
     { key: 'inquiries', href: '/admin/inquiries', label: '문의', n: pending.inquiries },
     { key: 'users', href: '/admin/users', label: '회원' },
   ];
+  // 최상위 관리자(회원 번호 1번)만: 관리자 계정 만들기·관리
+  if (locals.isMaster) adminTabs.push({ key: 'admins', href: '/admin/admins', label: '관리자' });
 %>
 <%# 뒤로: 이전 화면으로. 이전 화면이 없을 때만 back(기본 사이트 첫 화면)으로 %>
 <%- include('back-bar', { back: locals.back || '/', backLabel: locals.back ? '뒤로' : '사이트로 돌아가기', title: locals.barTitle || '관리자' }) %>

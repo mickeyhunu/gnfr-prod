@@ -139,7 +139,16 @@ async function applySchema(conn) {
     await conn.query(sql);
   }
   await addMissing(conn);
+  await reserveAdminIds(conn);
   await backfillNotifications(conn);
+}
+
+// 회원 번호 1~100 은 관리자 계정용으로 비워 둠: 가입은 101번부터 (관리자는 scripts/admin-account.js 가 빈 번호에 넣음)
+//   이미 만들어진 users 테이블도 아직 100번을 넘은 회원이 없으면 다음 번호를 101로 올림
+const ADMIN_ID_MAX = 100;
+async function reserveAdminIds(conn) {
+  const [[r]] = await conn.query('SELECT COALESCE(MAX(id), 0) AS m FROM users');
+  if (Number(r.m) <= ADMIN_ID_MAX) await conn.query(`ALTER TABLE users AUTO_INCREMENT = ${ADMIN_ID_MAX + 1}`);
 }
 
 // 알림 테이블을 처음 만들었을 때: 예전 방식(내 글에 달린 댓글)의 최근 30일 알림을 읽은 상태로 옮겨 둠
@@ -154,4 +163,4 @@ async function backfillNotifications(conn) {
   );
 }
 
-module.exports = { applySchema, loadStatements };
+module.exports = { applySchema, loadStatements, ADMIN_ID_MAX };

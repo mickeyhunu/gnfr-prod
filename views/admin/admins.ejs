@@ -1,0 +1,66 @@
+<%- include('../partials/admin-top', { title, adminTab }) %>
+<%# 최상위 관리자(회원 번호 1번)만 보는 화면: 관리자 아이디 만들기 · 비밀번호 바꾸기 · 해제 (routes/admin.js /admin/admins) %>
+  <section>
+    <div class="admin-head-row"><h2>새 관리자 아이디</h2></div>
+    <p class="hint">만든 아이디와 비밀번호로 <a href="/admin/login">관리자 로그인</a>에서 들어가요. 회원 번호는 1~100 중 빈 번호로 정해져요.</p>
+    <form class="admin-form" method="post" action="/admin/admins" novalidate>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="admin-form-grid">
+        <label class="wide">아이디
+          <input name="login_id" value="<%= form.login_id %>" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="영문으로 시작, 영문·숫자·_ 3~30자" <%- errorFor === 'new' ? 'aria-invalid="true" aria-describedby="admin-new-err"' : '' %>>
+        </label>
+        <label>비밀번호
+          <input type="password" name="password" maxlength="64" autocomplete="new-password" required placeholder="영문+숫자 8자 이상">
+        </label>
+        <label>비밀번호 확인
+          <input type="password" name="password2" maxlength="64" autocomplete="new-password" required>
+        </label>
+      </div>
+      <% if (error && errorFor === 'new') { %><p class="error" id="admin-new-err" role="alert"><%= error %></p><% } %>
+      <button type="submit" class="btn-primary">관리자 아이디 만들기</button>
+    </form>
+  </section>
+
+  <section>
+    <div class="admin-head-row"><h2>관리자 <%= list.length %>명</h2></div>
+    <div class="admin-list">
+      <% list.forEach(function (a) { const master = a.id === masterId; const open = error && errorFor === a.id; %>
+        <details class="admin-row"<%= open ? ' open' : '' %>>
+          <summary>
+            <span class="tag<%= master ? ' hot' : ' muted' %>"><%= master ? '최상위' : '관리자' %></span>
+            <span class="admin-row-title">#<%= a.id %> <%= a.login_id || a.phone || '아이디 없음' %><%= a.id === user.id ? ' (나)' : '' %></span>
+            <span class="admin-row-side"><%= a.last_login_at ? '최근 로그인 ' + h.timeAgo(a.last_login_at) : '로그인 기록 없음' %></span>
+          </summary>
+          <div class="admin-row-body">
+            <div class="meta">
+              <span>만든 날 <%= h.timeAgo(a.created_at) %></span>
+              <span><%= a.login_id ? '아이디 로그인' : '휴대폰 번호 로그인' %></span>
+            </div>
+            <form class="admin-form" method="post" action="/admin/admins/<%= a.id %>/password" novalidate>
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <div class="admin-form-grid">
+                <label>새 비밀번호
+                  <input type="password" name="password" maxlength="64" autocomplete="new-password" required <%- open ? 'aria-invalid="true" aria-describedby="admin-err-' + a.id + '"' : '' %>>
+                </label>
+                <label>새 비밀번호 확인
+                  <input type="password" name="password2" maxlength="64" autocomplete="new-password" required>
+                </label>
+              </div>
+              <% if (open) { %><p class="error" id="admin-err-<%= a.id %>" role="alert"><%= error %></p><% } %>
+              <button type="submit" class="btn-sm">비밀번호 바꾸기</button>
+            </form>
+            <% if (!master) { %>
+              <form method="post" action="/admin/admins/<%= a.id %>/remove" data-confirm="#<%= a.id %> <%= a.login_id || '' %> 을 관리자에서 해제할까요? 아이디로 만든 계정은 로그인도 막혀요.">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button type="submit" class="btn-sm danger">관리자 해제</button>
+              </form>
+            <% } else { %>
+              <p class="hint">최상위 관리자는 해제할 수 없어요.</p>
+            <% } %>
+          </div>
+        </details>
+      <% }) %>
+    </div>
+  </section>
+</main>
+<%- include('../partials/foot') %>

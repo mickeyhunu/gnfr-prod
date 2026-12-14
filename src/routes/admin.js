@@ -1,4 +1,4 @@
-// 관리자 화면: 대시보드 / 검토·신고 / 게시글 / 광고 / 배너 / 문의 / 회원 (탭마다 주소가 따로)
+// 관리자 화면: 대시보드 / 검토·신고 / 게시글 / 광고 / 배너 / 문의 / 회원 / 관리자(최상위 관리자만) (탭마다 주소가 따로)
 //   실시간강남 가게는 챗봇 DB 에서 관리 (여기서 수정하지 않음)
 // 글·댓글은 기록으로 남겨야 해서 관리자는 지우지 않고 가리기만 함
 const express = require('express');
@@ -15,6 +15,7 @@ const bannersSvc = require('../services/banners');
 const multer = require('multer');
 const csrf = require('../middleware/csrf');
 const { normalizePhone, hashPhone } = require('../services/phone');
+const admins = require('../services/admins');
 
 const router = express.Router();
 router.use(requireLogin, requireAdmin);
@@ -36,6 +37,7 @@ router.use(async (req, res, next) => {
   // 관리자 목록 공통: 글·댓글 상태 이름과 표시 색
   res.locals.modStatus = { visible: '공개', pending: '검토 대기', hidden: '가림', deleted: '삭제됨' };
   res.locals.modTag = { visible: 'muted', pending: 'warn', hidden: 'hot', deleted: 'muted' };
+  res.locals.isMaster = admins.isMaster(req.user); // 최상위 관리자만 '관리자' 탭
   if (req.method !== 'GET') return next();
   try {
     const [row] = await db.query(
@@ -380,6 +382,81 @@ router.post('/users/:id/ban', async (req, res, next) => {
     const status = req.body.ban === '1' ? 'banned' : 'active';
     if (id) await db.query(`UPDATE users SET status = ? WHERE id = ? AND role <> 'admin'`, [status, id]);
     res.redirect(backTo(req, '/admin/users'));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── 관리자 계정 (최상위 관리자 = 회원 번호 1번만) ─────────────
+//   다른 관리자 아이디 만들기 · 비밀번호 바꾸기 · 관리자 해제
+const requireMaster = (req, res, next) => (admins.isMaster(req.user) ? next() : res.redirect('/admin'));
+const ADMIN_NOTICES = {
+  created: '관리자 계정을 만들었어요.',
+  password: '비밀번호를 바꿨어요.',
+  removed: '관리자에서 해제했어요. 아이디로 만든 계정은 로그인도 막았어요.',
+};
+
+async function renderAdmins(req, res, status, { error = null, errorFor = null, form = {} } = {}) {
+  res.status(status).render('admin/admins', {
+    title: '관리자 계정 · 관리자',
+    adminTab: 'admins',
+    list: await admins.listAdmins(),
+    masterId: admins.MASTER_ID,
+    notice: ADMIN_NOTICES[req.query.notice] || null,
+    error,
+    errorFor, // 'new' 또는 비밀번호를 바꾸려던 회원 번호
+    form: { login_id: '', ...form },
+  });
+}
+
+router.get('/admins', requireMaster, async (req, res, next) => {
+  try {
+    await renderAdmins(req, res, 200);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 새 관리자 아이디
+router.post('/admins', requireMaster, async (req, res, next) => {
+  const loginId = String(req.body.login_id || '').trim().slice(0, 30);
+  const password = String(req.body.password || '');
+  try {
+    if (password !== String(req.body.password2 || '')) {
+      return renderAdmins(req, res, 400, { error: '비밀번호 확인이 일치하지 않아요.', errorFor: 'new', form: { login_id: loginId } });
+    }
+    await admins.createAdmin(loginId, password);
+    res.redirect('/admin/admins?notice=created');
+  } catch (err) {
+    if (err.userMessage) return renderAdmins(req, res, 400, { error: err.userMessage, errorFor: 'new', form: { login_id: loginId } }).catch(next);
+    next(err);
+  }
+});
+
+// 비밀번호 바꾸기 (최상위 관리자 자신 포함)
+router.post('/admins/:id/password', requireMaster, async (req, res, next) => {
+  const id = toId(req.params.id);
+  const password = String(req.body.password || '');
+  try {
+    const target = id && (await db.one("SELECT id FROM users WHERE id = ? AND role = 'admin'", [id]));
+    if (!target) return res.redirect('/admin/admins');
+    if (password !== String(req.body.password2 || '')) {
+      return renderAdmins(req, res, 400, { error: '비밀번호 확인이 일치하지 않아요.', errorFor: id });
+    }
+    await admins.setAdminPassword(id, password);
+    res.redirect('/admin/admins?notice=password');
+  } catch (err) {
+    if (err.userMessage) return renderAdmins(req, res, 400, { error: err.userMessage, errorFor: id }).catch(next);
+    next(err);
+  }
+});
+
+// 관리자 해제 (최상위 관리자는 안 됨)
+router.post('/admins/:id/remove', requireMaster, async (req, res, next) => {
+  try {
+    const id = toId(req.params.id);
+    if (id && id !== admins.MASTER_ID) await admins.removeAdmin(id);
+    res.redirect('/admin/admins?notice=removed');
   } catch (err) {
     next(err);
   }

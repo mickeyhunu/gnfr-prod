@@ -1,12 +1,11 @@
 // 아이디로 로그인하는 관리자 계정 만들기 (이미 있으면 비밀번호만 바꿈)
 //   npm run admin-account -- MASTER
 // 비밀번호는 실행하면 물어봄 (화면에 안 보임). 로그인은 /admin/login 에서
-const crypto = require('crypto');
+// 처음 만드는 관리자 계정이 회원 번호 1번 = 최상위 관리자. 그 뒤 관리자 계정은 관리자 화면(관리자 탭)에서도 만들 수 있음
 const readline = require('readline');
 const db = require('../src/db');
 const { applySchema } = require('../src/schema');
-const { hashPassword, checkPasswordRule } = require('../src/services/password');
-const { newReferralCode } = require('../src/services/referral');
+const admins = require('../src/services/admins');
 
 // 입력한 글자를 화면에 찍지 않고 한 줄 받기
 function askHidden(question) {
@@ -25,7 +24,7 @@ function askHidden(question) {
 
 (async () => {
   const loginId = String(process.argv[2] || '').trim();
-  if (!/^[A-Za-z][A-Za-z0-9_]{2,29}$/.test(loginId)) {
+  if (admins.checkLoginId(loginId)) {
     console.error('사용법: npm run admin-account -- 아이디   (영문으로 시작, 영문·숫자·_ 3~30자)');
     process.exit(1);
   }
@@ -39,29 +38,18 @@ function askHidden(question) {
       process.exit(1);
     }
   }
-  const ruleError = checkPasswordRule(password);
-  if (ruleError) {
-    console.error(ruleError);
-    process.exit(1);
-  }
 
-  const hash = await hashPassword(password);
   const existing = await db.one('SELECT id FROM users WHERE login_id = ?', [loginId]);
   if (existing) {
-    await db.query(`UPDATE users SET password_hash = ?, role = 'admin', status = 'active' WHERE id = ?`, [hash, existing.id]);
-    console.log(`관리자 계정 ${loginId} 의 비밀번호를 바꿨어요.`);
+    await admins.setAdminPassword(existing.id, password);
+    console.log(`관리자 계정 ${loginId} (회원 번호 ${existing.id}) 의 비밀번호를 바꿨어요.`);
   } else {
-    // 번호가 없는 계정이라 phone_hash 는 아이디로 만든 값 (실제 번호의 값과 겹치지 않음)
-    const phoneHash = crypto.createHash('sha256').update('admin-login:' + loginId.toLowerCase()).digest('hex');
-    await db.query(
-      `INSERT INTO users (phone_hash, login_id, password_hash, referral_code, role, privacy_agreed_at)
-       VALUES (?, ?, ?, ?, 'admin', UTC_TIMESTAMP())`,
-      [phoneHash, loginId, hash, await newReferralCode()]
-    );
-    console.log(`관리자 계정 ${loginId} 을 만들었어요. /admin/login 에서 로그인하세요.`);
+    const id = await admins.createAdmin(loginId, password);
+    const role = id === admins.MASTER_ID ? ' · 최상위 관리자' : '';
+    console.log(`관리자 계정 ${loginId} 을 만들었어요 (회원 번호 ${id}${role}). /admin/login 에서 로그인하세요.`);
   }
   await db.pool.end();
 })().catch((err) => {
-  console.error(err);
+  console.error(err.userMessage || err);
   process.exit(1);
 });
