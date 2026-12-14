@@ -126,7 +126,7 @@ router.get('/signup', (req, res) => {
   renderSignup(req, res, 200, null, {});
 });
 
-// 비회원으로 시작하기 (여성만): 동의 → KCP 본인확인(purpose=guest) → routes/kcp.js 에서 로그인
+// 비회원 로그인 (여성만): 동의 체크 → KCP 본인확인 팝업(/kcp/start?purpose=guest&agree=1) → routes/kcp.js 에서 로그인
 function renderGuest(req, res, status, error) {
   if (!error && req.session.kcpError) error = req.session.kcpError;
   delete req.session.kcpError;
@@ -136,15 +136,6 @@ function renderGuest(req, res, status, error) {
 router.get('/guest', (req, res) => {
   if (req.user) return res.redirect('/');
   renderGuest(req, res, 200, null);
-});
-
-router.post('/auth/guest', verifyLimiter, (req, res) => {
-  if (req.user) return res.redirect('/');
-  if (req.body.adult !== 'yes') return renderGuest(req, res, 400, ADULT_ERROR);
-  if (req.body.privacy !== 'yes') return renderGuest(req, res, 400, '개인정보 수집·이용에 동의해야 비회원으로 이용할 수 있어요.');
-  if (!kcp.isReady()) return renderGuest(req, res, 400, '지금은 휴대폰 본인확인을 할 수 없어요. 잠시 후 다시 시도해주세요.');
-  req.session.guestAgreedAt = Date.now(); // 동의한 브라우저만 비회원 본인확인을 시작할 수 있음 (routes/kcp.js)
-  res.redirect('/kcp/start?purpose=guest');
 });
 
 router.get('/login', (req, res) => {

@@ -212,6 +212,22 @@
   var goFromKcp = function (to) {
     if (typeof to === 'string' && to.charAt(0) === '/' && to.charAt(1) !== '/') location.href = to;
   };
+  // 비회원 로그인(views/guest.ejs): 필수 동의를 다 체크해야 본인확인을 엶 (아래 팝업 처리보다 먼저)
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-guest-kcp]');
+    if (!a) return;
+    var box = a.closest('.auth-form');
+    var boxes = box ? box.querySelectorAll('input[type=checkbox][required]') : [];
+    var missing = Array.prototype.some.call(boxes, function (c) { return !c.checked; });
+    var err = box && box.querySelector('[data-guest-error]');
+    if (!missing) {
+      if (err) err.hidden = true;
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (err) { err.textContent = '필수 항목에 모두 동의해주세요.'; err.hidden = false; }
+  });
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[data-kcp-popup]');
     if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;

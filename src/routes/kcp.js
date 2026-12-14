@@ -54,6 +54,8 @@ router.get('/kcp/start', startLimiter, async (req, res, next) => {
   if (LOGIN_PURPOSES.includes(purpose) && req.user.is_guest) return go(req, res, '/me'); // 비회원은 번호 변경·본인인증 없음
   // 로그인 전 용도. 비회원은 회원가입(같은 계정을 회원으로 바꿈)만 할 수 있음
   if (!LOGIN_PURPOSES.includes(purpose) && req.user && !(purpose === 'signup' && req.user.is_guest)) return go(req, res, '/');
+  // 비회원 로그인: 화면(views/guest.ejs)에서 두 동의를 체크해야 agree=1 로 열림. 동의한 시각을 남김
+  if (purpose === 'guest' && req.query.agree === '1') req.session.guestAgreedAt = Date.now();
   if (purpose === 'guest' && !(Date.now() - (req.session.guestAgreedAt || 0) < GUEST_AGREE_TTL_MS)) return go(req, res, '/guest');
   if (!kcp.isReady()) return backWithError(req, res, purpose, '지금은 휴대폰 본인확인을 할 수 없어요. 잠시 후 다시 시도해주세요.');
   if (purpose === 'signup') req.session.signupType = req.query.type === 'biz' ? 'biz' : 'user'; // 가입 첫 단계에서 고른 회원 종류

@@ -5,8 +5,8 @@
   <h1>비회원 로그인</h1>
   <p class="auth-lead">비회원 이용은 <strong>만 19세 이상 여성</strong>만 할 수 있어요.<br>휴대폰 본인확인만 하면 비밀번호 없이 바로 들어가요.</p>
 
-  <form class="auth-form" method="post" action="/auth/guest" novalidate>
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <%# 회원가입·계정정보 찾기처럼 본인확인은 팝업으로 (public/js/app.js). 두 동의를 체크해야 열림 %>
+  <div class="auth-form">
     <ul class="guest-notes">
       <li>글과 댓글에는 계급 대신 <b>비회원</b>으로 표시돼요.</li>
       <li>브라우저를 닫으면 로그아웃돼요. 다음에도 본인확인으로 들어오면 같은 비회원 계정으로 이어져요.</li>
@@ -38,10 +38,10 @@
       </details>
     </div>
 
-    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <p class="error" role="alert" data-guest-error <%= error ? '' : 'hidden' %>><%= error || '' %></p>
 
-    <button type="submit" class="btn-primary">휴대폰 본인확인</button>
-  </form>
+    <a class="btn-primary kcp-btn" href="/kcp/start?purpose=guest&amp;agree=1" data-kcp-popup data-guest-kcp>휴대폰 본인확인</a>
+  </div>
 
   <p class="auth-switch">회원이신가요? <a href="/login">로그인</a> · <a href="/signup">회원가입</a></p>
 </main>
