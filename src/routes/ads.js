@@ -9,7 +9,7 @@ const multer = require('multer');
 const db = require('../db');
 const config = require('../config');
 const csrf = require('../middleware/csrf');
-const { requireLogin, requireMember, requireActive: activeOnly } = require('../middleware/auth');
+const { requireLogin, requireMember, requireBiz, requireActive: activeOnly } = require('../middleware/auth');
 
 // 광고 신청·수정은 회원만 (비회원 막음)
 const requireActive = [requireMember, activeOnly];
@@ -314,7 +314,7 @@ async function checkBizNo(bNo) {
   return { ok: true, status: s };
 }
 
-router.get('/ads/new', requireLogin, requireActive, async (req, res, next) => {
+router.get('/ads/new', requireLogin, requireActive, requireBiz, async (req, res, next) => {
   try {
     if (req.query.reset === '1') {
       const d = await currentDraft(req);
@@ -330,7 +330,7 @@ router.get('/ads/new', requireLogin, requireActive, async (req, res, next) => {
 });
 
 // 1단계 화면의 [조회] 버튼 (JSON). 세션당 시간마다 30번까지
-router.post('/ads/check', requireLogin, requireActive, async (req, res, next) => {
+router.post('/ads/check', requireLogin, requireActive, requireBiz, async (req, res, next) => {
   try {
     if (!nts.isConfigured()) return res.status(503).json({ ok: false, msg: NO_KEY });
     const now = Date.now();
@@ -354,7 +354,7 @@ const UPLOAD_ERR = {
 };
 
 // 1단계 제출: 사업자 확인 + 서류 → 작성 중 광고
-router.post('/ads/new/biz', requireLogin, requireActive, (req, res, next) => {
+router.post('/ads/new/biz', requireLogin, requireActive, requireBiz, (req, res, next) => {
   uploadDocs(req, res, async (upErr) => {
     try {
       if (!csrf.verify(req)) {
@@ -542,7 +542,7 @@ function checkAdForm(f) {
 }
 
 // 2단계 제출: 광고 내용 → 심사 대기
-router.post('/ads/new', requireLogin, requireActive, async (req, res, next) => {
+router.post('/ads/new', requireLogin, requireActive, requireBiz, async (req, res, next) => {
   try {
     const draft = await currentDraft(req);
     if (!draft) return renderForm(req, res, { error: '사업자 확인이 만료됐어요. 사업자 정보부터 다시 입력해주세요.' }, 400);

@@ -629,14 +629,14 @@ function canSwitchBiz(user) {
 }
 router.get('/me/business', requireLogin, (req, res) => {
   if (!canSwitchBiz(req.user)) return res.redirect('/me');
-  res.render('me-business', { title: '기업회원 전환' });
+  res.render('me-business', { title: '기업회원 전환', fromAd: req.query.from === 'ad' });
 });
 router.post('/me/business', requireLogin, async (req, res, next) => {
   try {
     if (!canSwitchBiz(req.user)) return res.redirect('/me');
     if (req.body.agree !== 'yes') return res.status(400).render('me-business', { title: '기업회원 전환', error: '안내 내용을 확인하고 체크해주세요.' });
     await db.query('UPDATE users SET is_biz = 1 WHERE id = ? AND is_guest = 0', [req.user.id]);
-    req.session.meNotice = '기업회원으로 바꿨어요. 광고를 신청해 승인되면 다시 글 보기, 글·댓글 작성을 할 수 있어요.';
+    req.session.meNotice = '기업회원으로 바꿨어요. 이제 광고·배너를 신청할 수 있어요.';
     res.redirect('/me');
   } catch (err) {
     next(err);

@@ -5,7 +5,7 @@ const express = require('express');
 const multer = require('multer');
 const db = require('../db');
 const csrf = require('../middleware/csrf');
-const { requireLogin, requireMember, requireActive: activeOnly } = require('../middleware/auth');
+const { requireLogin, requireMember, requireBiz, requireActive: activeOnly } = require('../middleware/auth');
 
 // 배너 신청은 회원만 (비회원 막음)
 const requireActive = [requireMember, activeOnly];
@@ -103,7 +103,7 @@ async function renderForm(req, res, status, form, error, errorField = null) {
   });
 }
 
-router.get('/banners/new', requireLogin, requireActive, async (req, res, next) => {
+router.get('/banners/new', requireLogin, requireActive, requireBiz, async (req, res, next) => {
   try {
     const place = banners.PLACES[req.query.place] ? req.query.place : 'home';
     const storeId = toId(req.query.store) || '';
@@ -114,7 +114,7 @@ router.get('/banners/new', requireLogin, requireActive, async (req, res, next) =
   }
 });
 
-router.post('/banners/new', requireLogin, requireActive, (req, res, next) => {
+router.post('/banners/new', requireLogin, requireActive, requireBiz, (req, res, next) => {
   upload(req, res, async (upErr) => {
     try {
       if (!csrf.verify(req)) {

@@ -49,7 +49,7 @@
     <dl class="info-list">
       <div><dt>휴대폰 번호</dt><dd><%= info.phone || '등록된 번호 없음' %></dd></div>
       <div><dt>성별</dt><dd><%= info.gender || '본인인증 전' %></dd></div>
-      <% if (info.biz) { %><div><dt>회원 구분</dt><dd>기업회원 · <% if (user.bizActive) { %>광고 게재 중<% } else { %><a class="tag-link" href="/ads/new">광고 승인 전 (이용 제한)</a><% } %></dd></div>
+      <% if (info.biz) { %><div><dt>회원 구분</dt><dd>기업회원 · <a class="tag-link" href="/ads/new">광고 신청</a></dd></div>
       <% } else if (!user.is_guest && user.role !== 'admin') { %><div><dt>회원 구분</dt><dd>일반회원 · <a class="tag-link" href="/me/business">기업회원으로 전환</a></dd></div><% } %>
       <div><dt>본인인증</dt><dd><% if (info.verified) { %>완료<% } else if (kcpOn) { %><a class="tag-link" href="/kcp/start?purpose=verify" data-kcp-popup>본인인증하기</a><% } else { %>아직 안 했어요<% } %></dd></div>
       <div><dt><%= user.is_guest ? '처음 이용' : '가입일' %></dt><dd><%= info.joined %></dd></div>
@@ -75,9 +75,9 @@
     <h2>광고</h2>
   </div>
   <ul class="menu-list">
-    <li><a href="/ads/new">광고 신청 <small>›</small></a></li>
+    <li><a href="/ads/new">광고 신청 <small><%= info.biz ? '' : '기업회원 ' %>›</small></a></li>
     <li><a href="/ads/mine">내 광고 <small><% if (adCounts.live || adCounts.pending) { %><%= [adCounts.live ? '게시 중 ' + adCounts.live : '', adCounts.pending ? '심사 중 ' + adCounts.pending : ''].filter(Boolean).join(' · ') %><% } else { %><%= adCounts.total %><% } %> ›</small></a></li>
-    <li><a href="/banners/new">배너 광고 신청 <small>›</small></a></li>
+    <li><a href="/banners/new">배너 광고 신청 <small><%= info.biz ? '' : '기업회원 ' %>›</small></a></li>
     <li><a href="/banners/mine">내 배너 광고 <small>›</small></a></li>
   </ul>
   <% } %>

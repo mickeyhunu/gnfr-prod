@@ -260,13 +260,6 @@ button:disabled { cursor: default; opacity: .55; }
 .found-phone { font-size: 22px; letter-spacing: .02em; color: var(--ink); }
 .found-account .hint { font-size: 12px; color: var(--muted); }
 .found-sub { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.biz-wait-lead { font-weight: 600; color: var(--ink); }
-.biz-wait-acts { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 320px; }
-.biz-ask { gap: 12px; }
-.biz-ask form { margin: 0; display: flex; flex-direction: column; }
-.biz-ask .btn-ghost { width: 100%; border: 0; background: none; cursor: pointer; }
-.biz-ask-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); text-align: center; }
-.biz-ask .hint { margin: 0 0 4px; text-align: center; line-height: 1.6; }
 .join-types { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .join-type { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); text-decoration: none; color: var(--ink); }
 .join-type:hover { border-color: var(--green); }
@@ -1571,6 +1564,8 @@ html.lg-sheet-open { overflow: hidden; }
 .hp-src { margin: 0; font-size: 12px; color: var(--chat-muted); }
 .hp-reset { flex: none; padding: 5px 10px; border: 1px solid var(--chat-line); border-radius: 999px; background: transparent; color: var(--chat-muted); font-size: 12px; cursor: pointer; }
 .hp-reset[hidden] { display: none; }
+.hp-head-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+.hp-guide { flex: none; padding: 5px 10px; border: 1px solid var(--chat-line); border-radius: 999px; background: transparent; color: var(--chat-muted); font-size: 12px; cursor: pointer; }
 .hp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .hp-item { position: relative; overflow: hidden; padding: 3px 10px 3px 12px; --chat-ink: #111; --chat-muted: #6b7280; --chat-line: #d4d4d8; border: 1px solid var(--chat-line); border-radius: 12px; background: #fff; color: var(--chat-ink); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; transition: transform .08s; }
 .hp-item:active { transform: scale(.985); }

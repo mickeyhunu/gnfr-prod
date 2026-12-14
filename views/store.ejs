@@ -142,7 +142,11 @@
 <section class="chat-room hp" id="panel-help" role="tabpanel" aria-labelledby="tab-help" data-store-panel="help"<%= helperTrial ? ' data-guest-trial' : '' %><%= tab === 'help' ? '' : ' hidden' %>>
   <div class="hp-head">
     <p class="hp-src" data-help-src></p>
-    <button type="button" class="hp-reset" data-help-reset>PASS 초기화</button>
+    <div class="hp-head-acts">
+      <button type="button" class="hp-reset" data-help-reset>PASS 초기화</button>
+      <%# 튜토리얼 다시 보기 (public/js/helper-tour.js) %>
+      <button type="button" class="hp-guide" data-help-tour>사용법</button>
+    </div>
   </div>
   <%# START 누른 방: 방 목록과 따로 시간을 잼 %>
   <div class="hp-timers" data-help-timers hidden></div>
@@ -204,7 +208,7 @@
 <script src="/js/store.js?v=<%= assetV %>" defer></script>
 <% if (live && !locked) { /* 도우미는 조건을 채운 회원만 */ %>
 <script src="/js/store-helper.js?v=<%= assetV %>" defer></script>
-<% if (helperTrial) { %><script src="/js/helper-tour.js?v=<%= assetV %>" defer></script><% } %>
+<script src="/js/helper-tour.js?v=<%= assetV %>" defer></script>
 <% } %>
 <% if (kakaoKey) { %>
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=<%= encodeURIComponent(kakaoKey) %>&libraries=services&autoload=false" defer></script>

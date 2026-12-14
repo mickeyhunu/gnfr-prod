@@ -105,7 +105,7 @@ router.get('/kcp/done', async (req, res, next) => {
       if (byCi && !byCi.is_guest) return backWithError(req, res, purpose, '이미 가입한 회원이에요. 로그인하거나 비밀번호 찾기를 해주세요.');
       const byPhone = await db.one('SELECT id, password_hash FROM users WHERE phone_hash = ?', [hashPhone(identity.phone)]);
       if (byPhone && byPhone.password_hash) return backWithError(req, res, purpose, '이미 가입된 번호예요. 로그인하거나 비밀번호 찾기를 해주세요.');
-      // bizOk: 기업회원으로 가입 (첫 단계에서 기업회원을 고름). 일반회원을 골랐는데 남성이면 가입 화면에서 다시 물어봄
+      // bizOk: 기업회원으로 가입 (첫 단계에서 기업회원을 고름)
       req.session.kcpSignup = { identity, at, bizOk: req.session.signupType === 'biz' };
       delete req.session.signupType;
       return go(req, res, '/signup');
@@ -154,17 +154,12 @@ router.get('/kcp/done', async (req, res, next) => {
   }
 });
 
-// 비회원 로그인: 만 19세 이상 여성만. 같은 사람(CI)이면 예전 비회원 계정으로, 처음이면 새로 만듦
+// 비회원 로그인: 만 19세 이상이면 누구나. 같은 사람(CI)이면 예전 비회원 계정으로, 처음이면 새로 만듦
 //   회원으로 가입한 사람은 비회원으로 들어올 수 없음 (번호·비밀번호로 로그인)
 //   브라우저를 닫으면 로그아웃되는 세션 쿠키로 로그인
 async function guestLogin(req, res, next, identity) {
   const purpose = 'guest';
   if (!isAdult(identity.birthDate)) return backWithError(req, res, purpose, ADULT_ERROR);
-  if (identity.gender !== 'F') {
-    // 남성: 안내를 띄우고, 이 브라우저는 로그인 전까지 시작·로그인·가입 화면 말고는 못 씀 (app.js)
-    req.session.maleDenied = true;
-    return go(req, res, '/start?need=denied');
-  }
   const byCi = await findUserByCi(identity.ci);
   if (byCi && !byCi.is_guest) return backWithError(req, res, purpose, '이미 가입한 회원이에요. 휴대폰 번호와 비밀번호로 로그인해주세요.');
   let userId = byCi ? byCi.id : null;

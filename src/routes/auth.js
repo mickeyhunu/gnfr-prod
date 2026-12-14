@@ -92,8 +92,8 @@ function renderSignup(req, res, status, error, form) {
     title: '회원가입',
     error,
     form: { phone: '', ...form },
-    // biz: 기업회원으로 가입. askBiz: 일반회원을 골랐는데 남성 → 기업회원으로 가입할지 묻는 단계부터
-    verified: v ? { name: v.identity.name, phone: maskPhone(v.identity.phone), biz: !!v.bizOk, askBiz: v.identity.gender === 'M' && !v.bizOk } : null,
+    // biz: 가입 첫 단계에서 기업회원을 고름
+    verified: v ? { name: v.identity.name, phone: maskPhone(v.identity.phone), biz: !!v.bizOk } : null,
   });
 }
 
@@ -126,7 +126,7 @@ router.get('/signup', (req, res) => {
   renderSignup(req, res, 200, null, {});
 });
 
-// 비회원 로그인 (여성만): 동의 체크 → KCP 본인확인 팝업(/kcp/start?purpose=guest&agree=1) → routes/kcp.js 에서 로그인
+// 비회원 로그인 (만 19세 이상): 동의 체크 → KCP 본인확인 팝업(/kcp/start?purpose=guest&agree=1) → routes/kcp.js 에서 로그인
 function renderGuest(req, res, status, error) {
   if (!error && req.session.kcpError) error = req.session.kcpError;
   delete req.session.kcpError;
@@ -141,18 +141,6 @@ router.get('/guest', (req, res) => {
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
   renderLogin(res, 200, null, '', true, false, String(req.query.need || ''));
-});
-
-// 본인확인 결과가 남성이면: 기업회원으로만 가입할 수 있다고 묻고, [기업회원으로 가입] → 기업회원 가입 화면
-router.post('/signup/business', (req, res) => {
-  const v = kcp.isReady() && freshKcp(req, 'kcpSignup');
-  if (v && v.identity.gender === 'M') v.bizOk = true;
-  res.redirect('/signup');
-});
-// [취소] → 본인확인 결과를 버리고 시작 화면으로
-router.post('/signup/cancel', (req, res) => {
-  delete req.session.kcpSignup;
-  res.redirect('/start');
 });
 
 // 회원가입: 본인인증(KCP, 없으면 문자) + 비밀번호
@@ -193,10 +181,8 @@ router.post('/auth/signup', verifyLimiter, async (req, res, next) => {
       if (codeError) return fail(codeError);
     }
 
-    // 기업회원: 가입 첫 단계에서 골랐거나, 남성이라 기업회원 가입을 확인함. 사업자등록번호는 광고를 신청할 때 확인
-    //   남성은 기업회원으로만 (본인확인 결과의 성별)
+    // 기업회원: 가입 첫 단계에서 고름 (광고·배너 신청 가능). 사업자등록번호는 광고를 신청할 때 확인
     const isBusiness = !!cert && !!cert.bizOk;
-    if (identity && identity.gender === 'M' && !isBusiness) return res.redirect('/signup'); // 기업회원 가입 확인부터
 
     const passwordHash = await hashPassword(password);
     let userId;

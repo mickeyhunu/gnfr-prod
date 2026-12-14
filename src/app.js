@@ -9,7 +9,7 @@ const config = require('./config');
 const db = require('./db');
 const { applySchema } = require('./schema');
 const csrf = require('./middleware/csrf');
-const { loadUser, requireBizOnAir, LOGIN_NEEDS } = require('./middleware/auth');
+const { loadUser } = require('./middleware/auth');
 const helpers = require('./services/helpers');
 const kcp = require('./services/kcp');
 const storage = require('./services/storage');
@@ -123,19 +123,6 @@ app.use(async (req, res, next) => {
     next(err);
   }
 });
-
-// 비회원 로그인에서 남성으로 확인된 브라우저: 로그인하기 전에는 시작·로그인·가입·계정 찾기·운영 규칙만
-//   (routes/kcp.js guestLogin 이 세션에 maleDenied 를 남김. 로그인하면 세션을 새로 만들어서 사라짐)
-const DENIED_OK = /^\/(start|login|signup|reset|guest|rules|logout)(\/|$)|^\/(auth|kcp)\/|^\/admin\/login$/;
-app.use((req, res, next) => {
-  if (req.user || !req.session.maleDenied || DENIED_OK.test(req.path)) return next();
-  if (req.method !== 'GET' || req.get('X-CSRF-Token') !== undefined || req.accepts(['html', 'json']) === 'json') {
-    return res.status(403).json({ ok: false, message: LOGIN_NEEDS.denied, need: 'denied' });
-  }
-  res.redirect('/start?need=denied');
-});
-// 기업회원은 광고가 게재 중일 때만 (승인 전·광고 끝남 → 광고 신청·관리·마이페이지만)
-app.use(requireBizOnAir);
 
 app.use(kcpRoutes);
 app.use(require('./routes/auth'));

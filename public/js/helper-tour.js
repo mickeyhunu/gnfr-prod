@@ -1,11 +1,13 @@
-// 도우미 탭 - 로그인 안 한 방문자의 1회 체험 (views/store.ejs #panel-help[data-guest-trial])
-//   도우미 탭이 처음 보이면: 서버에 '써 봄' 기록(/live/helper-trial) → 실제 도우미 화면 위에 튜토리얼을 띄움
-//   튜토리얼이 끝나면 이번 방문 동안은 그대로 써 볼 수 있고, 다음에 가게 화면을 열 때부터 서버가 잠금 안내를 그림
+// 도우미 탭 튜토리얼 (views/store.ejs #panel-help, 잠기지 않은 도우미 화면에서만)
+//   [사용법] 버튼(data-help-tour)을 누르면 언제든 튜토리얼을 띄움
+//   로그인 안 한 방문자의 1회 체험(data-guest-trial): 도우미 탭이 처음 보이면 서버에 '써 봄' 기록(/live/helper-trial) → 튜토리얼 자동 시작
+//     튜토리얼이 끝나면 이번 방문 동안은 그대로 써 볼 수 있고, 다음에 가게 화면을 열 때부터 서버가 잠금 안내를 그림
 //   PASS·START 단계는 대상 카드에서 누르는 모습을 흉내 냄 (화면만 바꿨다 되돌림, 저장하지 않음)
 (function () {
   'use strict';
-  var panel = document.querySelector('[data-store-panel="help"][data-guest-trial]');
+  var panel = document.querySelector('[data-store-panel="help"]:not([data-locked])');
   if (!panel) return;
+  var trial = panel.hasAttribute('data-guest-trial');
 
   // 단계: 대상이 화면에 없으면(방이 없어 목록이 비었을 때 등) 그 단계는 건너뜀. 대상 없는 단계는 가운데에 띄움
   //   demo: 대상 카드에서 보여 줄 예시 동작 (pass · start)
@@ -15,7 +17,9 @@
     { sel: '.hp-list .hp-item .hp-start', demo: 'start', title: 'START', text: '방에 들어가면 START를 눌러요. 버튼이 \'재는 중\'으로 바뀌고 현황판에서 시간을 재요.' },
     { sel: '[data-help-total]', title: '현황판', text: '재는 중인 방과 오늘 끝난 방, 오늘 총 개수를 여기서 확인해요.' },
     { sel: '[data-help-reset]', title: 'PASS 초기화', text: '체크한 PASS를 한 번에 지워요.' },
-    { title: '이제 써 보세요', text: '이번에는 도우미를 그대로 써 볼 수 있어요. 다음부터는 로그인해야 쓸 수 있어요.', last: true, ok: '써 보기' },
+    trial
+      ? { title: '이제 써 보세요', text: '이번에는 도우미를 그대로 써 볼 수 있어요. 다음부터는 로그인해야 쓸 수 있어요.', last: true, ok: '써 보기' }
+      : { sel: '[data-help-tour]', title: '다시 보기', text: '사용법은 이 버튼으로 언제든 다시 볼 수 있어요.', last: true, ok: '확인' },
   ];
   var DEMO_MS = 1300; // 예시 동작: 이 간격으로 눌렀다 뗐다
 
@@ -188,6 +192,7 @@
   };
 
   var start = function () {
+    if (tour) return;
     var root = mk('div', 'hp-tour');
     var ring = mk('div', 'hp-tour-ring');
     var tap = mk('div', 'hp-tour-tap');
@@ -211,16 +216,20 @@
     show(0);
   };
 
-  // 탭이 처음 보일 때 한 번: 기록 + 튜토리얼 (목록은 store-helper.js 가 그린 뒤라 한 프레임 기다림)
+  // [사용법] 버튼: 언제든 튜토리얼
+  var guideBtn = panel.querySelector('[data-help-tour]');
+  if (guideBtn) window.page.on(guideBtn, 'click', function () { start(); });
+
+  // 1회 체험: 탭이 처음 보일 때 한 번 기록 + 튜토리얼 (목록은 store-helper.js 가 그린 뒤라 한 프레임 기다림)
   var mo = new MutationObserver(function () { begin(); });
   var begin = function () {
-    if (done || panel.hidden) return;
+    if (!trial || done || panel.hidden) return;
     done = true;
     mo.disconnect();
     fetch('/live/helper-trial', { method: 'POST', headers: { 'X-CSRF-Token': window.csrfToken() }, credentials: 'same-origin' }).catch(function () {});
     requestAnimationFrame(function () { requestAnimationFrame(start); });
   };
-  mo.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+  if (trial) mo.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
 
   window.page.on(window, 'resize', place);
   window.page.on(window, 'scroll', place, true);
