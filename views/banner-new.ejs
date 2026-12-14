@@ -7,7 +7,6 @@
 <%- include('partials/back-bar', { back: '/banners/mine', title: '배너 광고 신청' }) %>
 
 <main class="ad-form-wrap">
-  <p class="notice">신청하면 운영자가 확인한 뒤 30일 동안 배너 칸에 보여요.</p>
   <% if (full) { %><p class="notice warn">배너는 심사 중·게시 중인 것을 합쳐 <%= limit %>개까지 신청할 수 있어요. 하나를 내리거나 신청을 취소하면 새로 신청할 수 있어요.</p><% } %>
   <% if (error && !errorField) { %><p class="error" role="alert"><%= error %></p><% } %>
 

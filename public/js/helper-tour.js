@@ -15,7 +15,12 @@
     { sel: '.hp-list .hp-item .hp-main', title: '돌 방 목록', text: '실시간 탭의 가장 최근 초이스 글에서 돌아야 할 방만 골라 순서대로 보여줘요. 방번호ㅣ구좌명ㅣ인원 순이에요.' },
     { sel: '.hp-list .hp-item', demo: 'pass', title: 'PASS 체크', text: '본 방은 카드를 누르면 이렇게 PASS로 바뀌어요. 한 번 더 누르면 지워져요.' },
     { sel: '.hp-list .hp-item .hp-start', demo: 'start', title: 'START', text: '방에 들어가면 START를 눌러요. 버튼이 \'재는 중\'으로 바뀌고 현황판에서 시간을 재요.' },
-    { sel: '[data-help-total]', title: '현황판', text: '재는 중인 방과 오늘 끝난 방, 오늘 총 개수를 여기서 확인해요.' },
+    { sel: '[data-help-total]', title: '현황판 열고 닫기', text: '오른쪽 아래 현황판 버튼으로 현황판을 열고 닫아요. 닫아 둔 사이 재는 방이 있으면 점으로 알려 줘요.' },
+    // board: 현황판을 열어 두고 그 안을 가리킴 (튜토리얼이 끝나면 원래대로)
+    { sel: '[data-tc-toggle]', board: true, title: '티씨 설정', text: '가게마다 1개(일반·이벤트)·반티·차비·지명비·출근비 금액과 반티·완티·차비가 붙는 시각(분)을 정해요. 금액을 넣어야 번 돈이 계산되고, 시각을 비우면 기본값(반티 11분·완티 31분·차비 6분)을 써요.' },
+    { sel: '[data-day-ev]', board: true, title: '오늘 이벤트 출근', text: '이벤트 출근인 날은 ON으로 켜요. 그날 모든 방을 이벤트 티씨로 계산해요.' },
+    { sel: '[data-help-timers] .hp-tm', board: true, title: '현재방', text: 'START를 누른 방이 여기서 시간을 재요. 반티·완티·다음 개수까지 남은 시간이 보여요. 지명방이면 지명, 나오면 종료(기록), 잘못 눌렀으면 취소(기록 안 함)를 눌러요.' },
+    { sel: '[data-help-timers] .hp-hist-sum', board: true, title: '끝난 방 · 오늘 합계', text: '종료한 방은 끝난 방에 쌓이고, 오늘 총 개수·방 수와 티씨 금액(지명비 더하고 출근비 뺀 값)을 보여 줘요. 수정을 누르면 방번호·구좌명·개수를 고치거나 지울 수 있어요.' },
     { sel: '[data-help-reset]', title: 'PASS 초기화', text: '체크한 PASS를 한 번에 지워요.' },
     trial
       ? { title: '이제 써 보세요', text: '이번에는 도우미를 그대로 써 볼 수 있어요. 다음부터는 로그인해야 쓸 수 있어요.', last: true, ok: '써 보기' }
@@ -32,6 +37,26 @@
   };
 
   var tour = null; // { root, ring, card, tap, i, target, demo }
+
+  // ── 현황판 단계: 꺼져 있으면 잠깐 켰다가 튜토리얼이 끝나면 다시 끔 ──
+  var totalBtn = panel.querySelector('[data-help-total]');
+  var timersEl = panel.querySelector('[data-help-timers]');
+  var boardOpened = false;
+  var boardUp = function () {
+    if (timersEl && timersEl.hidden && totalBtn) { totalBtn.click(); boardOpened = true; }
+  };
+  var boardMode = function (on) { document.body.classList.toggle('hp-tour-board', !!on); };
+  var boardRestore = function () {
+    boardMode(false);
+    if (boardOpened && timersEl && !timersEl.hidden && totalBtn) totalBtn.click();
+    boardOpened = false;
+  };
+  // 단계가 이번 화면에 있는지 (현황판 단계는 화면에 그려져 있으면 있음)
+  var has = function (s) {
+    if (!s.sel) return true;
+    var el = panel.querySelector(s.sel);
+    return s.board ? !!el : shown(el);
+  };
   var done = false;
 
   // ── 예시 동작 ──
@@ -153,6 +178,7 @@
     var target = null;
     for (; i < STEPS.length; i += 1) {
       step = STEPS[i];
+      boardMode(step.board);
       target = step.sel ? panel.querySelector(step.sel) : null;
       if (!step.sel || shown(target)) break;
     }
@@ -160,7 +186,7 @@
     tour.target = target;
     var card = tour.card;
     card.textContent = '';
-    var real = STEPS.filter(function (s) { return !s.sel || shown(panel.querySelector(s.sel)); });
+    var real = STEPS.filter(has);
     var n = real.indexOf(step) + 1;
     card.appendChild(mk('p', 'hp-tour-cnt', n + ' / ' + real.length));
     card.appendChild(mk('p', 'hp-tour-title', step.title)).id = 'hp-tour-title';
@@ -177,7 +203,7 @@
     next.setAttribute('data-tour', step.last ? 'end' : 'next');
     acts.appendChild(next);
     card.appendChild(acts);
-    if (target) target.scrollIntoView({ block: 'center' });
+    if (target) target.scrollIntoView({ block: step.board ? 'nearest' : 'center' });
     if (step.demo && target) startDemo(step.demo, target, card);
     place();
     next.focus({ preventScroll: true });
@@ -188,6 +214,7 @@
     stopDemo();
     tour.root.remove();
     tour = null;
+    boardRestore();
     document.body.classList.remove('hp-touring');
   };
 
@@ -207,6 +234,7 @@
     document.body.appendChild(root);
     document.body.classList.add('hp-touring');
     tour = { root: root, ring: ring, card: card, tap: tap, i: 0, target: null, demo: null };
+    boardUp(); // 현황판 단계 수를 처음부터 맞게 세도록 미리 그려 둠 (튜토리얼 중엔 현황판 단계에서만 보임)
     root.addEventListener('click', function (e) {
       var b = e.target.closest('[data-tour]');
       if (!b) return;
