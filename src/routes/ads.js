@@ -16,6 +16,7 @@ const requireActive = [requireMember, activeOnly];
 const nts = require('../services/nts');
 const ads = require('../services/ads');
 const richtext = require('../services/richtext');
+const seo = require('../services/seo');
 const adImages = require('../services/ad-images');
 const ranks = require('../services/ranks');
 const search = require('../services/search');
@@ -713,12 +714,13 @@ router.post('/ads/:id/end', requireLogin, async (req, res, next) => {
 });
 
 // ── 상세 ─────────────────────────────────────────────
-router.get('/ads/:id', requireLogin, async (req, res, next) => {
+//   게시 중인 광고는 로그인 안 한 방문자(검색엔진 포함)도 볼 수 있음. 신고는 로그인 후
+router.get('/ads/:id', async (req, res, next) => {
   try {
     const id = toId(req.params.id);
     const ad = id && (await db.one(`SELECT * FROM ads WHERE id = ? AND status <> 'draft'`, [id]));
-    const isOwner = ad && ad.user_id === req.user.id;
-    const isAdmin = req.user.role === 'admin';
+    const isOwner = !!(ad && req.user && ad.user_id === req.user.id);
+    const isAdmin = !!req.user && req.user.role === 'admin';
     if (!ad || (ad.status !== 'approved' && !isOwner && !isAdmin)) {
       return res.status(404).render('error', { title: '광고 없음', message: '내려갔거나 없는 광고예요.' });
     }
@@ -729,9 +731,11 @@ router.get('/ads/:id', requireLogin, async (req, res, next) => {
     ad.has_license = Boolean(await db.one(`SELECT 1 FROM ad_files WHERE ad_id = ? AND kind = 'license' LIMIT 1`, [id]));
     // 저장할 때 정리했지만 보여줄 때도 한 번 더
     const bodyHtml = richtext.view(ad.body_html || ad.body);
+    // 검색엔진용 (로그인 안 한 방문자에게 보이는 게시 중 광고)
+    if (!req.user && ad.status === 'approved') seo.indexAd(res, ad, cat, ads.coverUrl(ad.cover_image), !!ad.cover_image);
     res.render('ad', { title: ad.store_name || ad.business_name, nav: 'ads', ad, cat, isOwner, payText: payText(ad), empTypes: EMP_TYPES, bodyHtml, coverUrl: ads.coverUrl(ad.cover_image), coverSet: !!ad.cover_image, dongOf: ads.dongOf, kakaoKey: config.kakaoJsKey,
       reasonOptions: Object.entries(config.adReportReasons),
-      canReport: ad.status === 'approved' && !isOwner,
+      canReport: !!req.user && ad.status === 'approved' && !isOwner,
       notice: { reported: '신고가 접수됐어요. 운영자가 확인할게요.', report_dup: '이미 신고한 광고예요. 운영자가 확인 중이에요.', report_detail: '기타 신고는 무엇이 문제인지 5자 이상 써주세요.' }[req.query.notice] || null });
   } catch (err) {
     next(err);

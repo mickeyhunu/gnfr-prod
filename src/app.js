@@ -91,7 +91,7 @@ app.use(
 // 검색엔진·AI 검색용 파일 (로그인·세션 없이 바로 응답)
 const seo = require('./services/seo');
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(seo.robotsTxt()));
-app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(seo.sitemapXml()));
+app.get('/sitemap.xml', (req, res, next) => seo.sitemapXml().then((xml) => res.type('application/xml').send(xml)).catch(next));
 app.get('/llms.txt', (req, res) => res.type('text/plain; charset=utf-8').send(seo.llmsTxt()));
 
 // KCP 본인확인 결과 수신: KCP 서버·인증 화면에서 오는 요청이라 CSRF 토큰이 없음 (결과는 reg_cert_key 로 확인)

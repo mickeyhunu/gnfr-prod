@@ -23,6 +23,7 @@ const { refreshCommentCount } = require('../services/moderation');
 const { getAuthorInfo } = require('../services/ranks');
 const { markRead, withReadFlags } = require('../services/reads');
 const { genderBoardNames, isGenderBoard, canReadBoard, boardFilter, writableBoards } = require('../services/boards');
+const seo = require('../services/seo');
 
 // 볼 수 없는 게시판의 글: 있는지 없는지도 알 수 없게 '글 없음' 과 같은 화면
 function notFound(res) {
@@ -198,7 +199,11 @@ router.post('/write', requireLogin, requireActive, writeLimiter, async (req, res
 });
 
 // ── 글 보기 ────────────────────────────────────────────
-router.get('/p/:id', requireLogin, async (req, res, next) => {
+//   로그인 안 한 방문자(검색엔진 포함)도 공개된 글 본문은 읽을 수 있음 (댓글·추천·저장·신고는 로그인 후)
+//   여성의숲·남성의숲 글, 숨김·검토 중인 글은 로그인한 회원만 (방문자는 로그인 화면으로)
+//   ?login=1: 방문자가 '로그인하고 댓글 보기'를 누르면 로그인 후 이 글로 돌아오게
+const loginToRead = (req, res, next) => (req.user || req.query.login !== '1' ? next() : requireLogin(req, res, next));
+router.get('/p/:id', loginToRead, async (req, res, next) => {
   try {
     const id = toId(req.params.id);
     if (!id) return res.status(404).render('error', { title: '글 없음', message: '글을 찾을 수 없어요.' });
@@ -209,6 +214,12 @@ router.get('/p/:id', requireLogin, async (req, res, next) => {
        FROM posts WHERE id = ?`,
       [id]
     );
+    if (!req.user) {
+      if (!post || post.status === 'deleted') return notFound(res);
+      // 성별 게시판·공개 전 글: 로그인해야 볼 수 있음 (로그인하면 다시 이 글로)
+      if (post.status !== 'visible' || isGenderBoard(post.board)) return requireLogin(req, res, next);
+      return renderGuestPost(req, res, post);
+    }
     const isAdmin = req.user.role === 'admin';
     const isMine = post && post.user_id === req.user.id;
     if (!post || (post.status === 'deleted' && !isAdmin) || (post.status !== 'visible' && !isMine && !isAdmin) || !canReadBoard(req.user, post.board)) {
@@ -310,6 +321,31 @@ router.get('/p/:id', requireLogin, async (req, res, next) => {
     next(err);
   }
 });
+
+// 로그인 안 한 방문자가 보는 글: 본문과 추천 수까지. 댓글은 수만 보여 주고 로그인하면 보임
+async function renderGuestPost(req, res, post) {
+  await db.query('UPDATE posts SET view_count = view_count + 1 WHERE id = ?', [post.id]);
+  post.view_count += 1;
+  const info = await getAuthorInfo([post.user_id]);
+  seo.indexPost(res, post); // 검색엔진용 제목·설명·구조화 데이터
+  res.render('post', {
+    title: post.title,
+    post: { ...post, user_id: undefined, deleted_by: undefined, deletedBy: '' },
+    postAuthor: info.get(post.user_id) || { rank: null, gender: null },
+    guest: true,
+    isMine: false,
+    isAdmin: false,
+    authorId: null,
+    comments: [],
+    commentTotal: post.comment_count,
+    myPostVote: 0,
+    saved: false,
+    reportLeft: null,
+    reportLimit: config.reportDailyLimit,
+    reasons: config.reportReasons,
+    notice: null,
+  });
+}
 
 // ── 댓글 쓰기 (글마다 익명 번호 부여) ─────────────────────
 router.post('/p/:id/comments', requireLogin, requireActive, commentLimiter, async (req, res, next) => {

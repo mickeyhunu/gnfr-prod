@@ -47,6 +47,12 @@ module.exports = {
   usingLocalEnv,
   port: Number(process.env.PORT || 3000),
   baseUrl: process.env.BASE_URL || 'http://localhost:3000',
+  // 검색 사이트 소유 확인 값 (네이버 서치어드바이저·구글 서치 콘솔·빙 웹마스터에서 받은 content 값만). 비우면 넣지 않음
+  siteVerification: {
+    google: (process.env.GOOGLE_SITE_VERIFICATION || '').trim(),
+    naver: (process.env.NAVER_SITE_VERIFICATION || '').trim(),
+    bing: (process.env.BING_SITE_VERIFICATION || '').trim(),
+  },
   // 카카오맵 JavaScript 키 (실시간강남 지도 보기). 비어 있으면 지도 대신 안내 문구
   kakaoJsKey: (process.env.KAKAO_JAVASCRIPT_KEY || '').trim(),
   // DB: 내 컴퓨터는 .env.local 의 로컬 MySQL, 운영(.env.local 없음)은 .env 의 AWS RDS

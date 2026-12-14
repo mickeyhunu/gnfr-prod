@@ -25,10 +25,12 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
           공유하기
         </button>
-        <button type="button" class="menu-item" data-report-open data-type="post" data-id="<%= post.id %>">
-          <%- include('partials/icon-siren', { size: 18 }) %>
-          신고하기
-        </button>
+        <% if (user) { %>
+          <button type="button" class="menu-item" data-report-open data-type="post" data-id="<%= post.id %>">
+            <%- include('partials/icon-siren', { size: 18 }) %>
+            신고하기
+          </button>
+        <% } %>
       <% } %>
       <% if ((isMine || isAdmin) && post.status !== 'deleted') { %>
         <form method="post" action="/p/<%= post.id %>/delete" data-confirm="이 글을 삭제할까요?">
@@ -96,8 +98,11 @@
 
   <section class="comments" id="comments" aria-label="댓글">
     <strong class="comments-title">댓글 <%= commentTotal %></strong>
-    <% if (!comments.length) { %><p class="empty-sm">첫 댓글을 남겨보세요.</p><% } %>
-    <% const canReply = post.status === 'visible' && user.status !== 'banned'; %>
+    <% if (locals.guest) { %>
+      <%# 로그인 안 한 방문자: 댓글은 로그인 후 (로그인하면 이 글로 돌아옴) %>
+      <p class="empty-sm"><a href="/p/<%= post.id %>?login=1">로그인하고 댓글 보기</a></p>
+    <% } else if (!comments.length) { %><p class="empty-sm">첫 댓글을 남겨보세요.</p><% } %>
+    <% const canReply = !!user && post.status === 'visible' && user.status !== 'banned'; %>
     <% comments.forEach(function (c) { %>
       <div class="thread">
         <% if (c.removed) { %>
@@ -113,7 +118,7 @@
   </section>
 </main>
 
-<% if (post.status === 'visible' && user.status !== 'banned') { %>
+<% if (user && post.status === 'visible' && user.status !== 'banned') { %>
   <form class="reply-bar" method="post" action="/p/<%= post.id %>/comments" data-reply-form>
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="parent_id" value="" data-reply-parent>
@@ -128,7 +133,7 @@
     </button>
   </form>
 <% } %>
-<% if (!isMine || comments.length) { %>
+<% if (user && (!isMine || comments.length)) { %>
   <%# 신고 카드: 글·댓글 공용. 신고하기 버튼을 누르면 대상이 채워져서 열림 %>
   <dialog class="sheet" id="report-sheet" aria-labelledby="report-sheet-title">
     <form method="post" action="/report" class="sheet-card">
