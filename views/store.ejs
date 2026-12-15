@@ -119,14 +119,6 @@
   </div>
   <div class="live-lock-box" role="note">
     <p class="live-lock-icon" aria-hidden="true">🔒</p>
-  <% if (helperGuest) { /* 로그인 안 한 방문자: 한 번 써 본 뒤 */ %>
-    <p class="live-lock-title">도우미는 로그인 후 사용할 수 있어요</p>
-    <p class="live-lock-desc">체험은 한 번만 할 수 있어요. 가입하면 계속 쓸 수 있어요.</p>
-    <div class="live-lock-acts">
-      <a href="/start?need=helper" class="live-lock-btn">로그인</a>
-      <a href="/signup" class="live-lock-btn is-sub">회원가입</a>
-    </div>
-  <% } else { %>
     <p class="live-lock-title">도우미는 활동한 회원만 쓸 수 있어요</p>
     <p class="live-lock-desc">오늘 게시글 <b><%= liveNeed.needPosts %>개</b> 또는 댓글 <b><%= liveNeed.needComments %>개</b>를 쓰면 바로 열려요.</p>
     <p class="live-lock-desc is-sub"><b><%= liveNeed.needRank %></b> 계급 이상은 매일 안 써도 돼요.</p>
@@ -135,7 +127,6 @@
       <a href="/write" class="live-lock-btn">글쓰기</a>
       <a href="/forest" class="live-lock-btn is-sub">숲 둘러보기</a>
     </div>
-  <% } %>
   </div>
 </section>
 <% } else { %>
@@ -154,6 +145,18 @@
   <ol class="hp-list" data-help-list></ol>
   <%# 오른쪽 아래: 현황판 팝업 열고 닫기 %>
   <button type="button" class="hp-total" data-help-total>총 0개</button>
+  <% if (helperTrial) { /* 로그인 안 한 방문자: 튜토리얼만. 튜토리얼 밖에서는 이 안내로 잠김 (helper-tour.js) */ %>
+  <div class="live-lock-box hp-guest-box" role="note" data-guest-box>
+    <p class="live-lock-icon" aria-hidden="true">🔒</p>
+    <p class="live-lock-title">도우미는 로그인 후 사용할 수 있어요</p>
+    <p class="live-lock-desc">로그인 전에는 사용법만 볼 수 있어요.</p>
+    <div class="live-lock-acts">
+      <button type="button" class="live-lock-btn is-sub" data-help-tour>사용법 보기</button>
+      <a href="/start?need=helper" class="live-lock-btn">로그인</a>
+      <a href="/signup" class="live-lock-btn is-sub">회원가입</a>
+    </div>
+  </div>
+  <% } %>
 </section>
 <% } %>
 <% } %>

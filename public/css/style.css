@@ -1235,6 +1235,11 @@ body.addr-open { overflow: hidden; }
 .live-lock-acts { display: flex; justify-content: center; gap: 8px; }
 .live-lock-btn { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 10px; background: #16a34a; color: #fff; font-size: 14px; font-weight: 800; text-decoration: none; }
 .live-lock-btn.is-sub { background: rgba(255, 255, 255, .12); }
+.live-lock-btn { border: 0; cursor: pointer; font-family: inherit; }
+/* 로그인 안 한 방문자의 도우미: 튜토리얼 밖에서는 흐리게 + 로그인 안내 (public/js/helper-tour.js guestLock) */
+.hp-guest-lock { position: relative; min-height: 360px; }
+.hp-guest-lock > :not([data-guest-box]) { filter: blur(5px); opacity: .55; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.hp-guest-box .live-lock-acts { flex-wrap: wrap; }
 /* 도우미 체험 튜토리얼 (public/js/helper-tour.js): 대상 둘레만 밝게, 나머지는 어둡게 + 설명 카드 */
 .hp-tour { position: fixed; inset: 0; z-index: 1000; }
 .hp-touring .hp-timers, .hp-touring .hp-n-pop { display: none !important; } /* 튜토리얼 중엔 현황판 팝업이 방 카드를 가리지 않게 */

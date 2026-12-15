@@ -248,8 +248,8 @@ function liveDayStart(now = Date.now()) {
 }
 async function liveAccess(req) {
   const u = req.user;
-  // 로그인 안 한 방문자: 처음 한 번만 써 볼 수 있음 (도우미 탭을 열면 튜토리얼과 함께 /live/helper-trial 로 '써 봄' 기록)
-  if (!u) return req.session.helperTried ? { ok: false, guest: true, posts: 0, comments: 0 } : { ok: true, trial: true, posts: 0, comments: 0 };
+  // 로그인 안 한 방문자: 도우미는 튜토리얼(사용법)만 볼 수 있음. 튜토리얼 밖에서는 '로그인 후 사용' 안내로 잠김 (public/js/helper-tour.js)
+  if (!u) return { ok: true, trial: true, posts: 0, comments: 0 };
   if (u.role === 'admin' || req.session.liveRank) return { ok: true, posts: 0, comments: 0 };
   // 가입 후 1일은 그냥 사용 (세션에 기억하지 않음: 1일이 지나면 바로 조건 적용)
   if (u.created_at && Date.now() - new Date(u.created_at).getTime() < LIVE_FREE_MS) return { ok: true, posts: 0, comments: 0 };
@@ -273,13 +273,6 @@ async function liveAccess(req) {
   if (ok) req.session.liveOk = day;
   return { ok, posts, comments };
 }
-
-// ── 로그인 안 한 방문자가 도우미를 한 번 써 봄 (public/js/store-helper.js 가 도우미 탭이 처음 보일 때 부름) ──
-//   이 브라우저 세션에 기록 → 다음에 가게 화면을 열 때부터 도우미는 '로그인 후 사용' 안내
-router.post('/live/helper-trial', (req, res) => {
-  if (!req.user) req.session.helperTried = true;
-  res.json({ ok: true });
-});
 
 // ── 초이스톡 새 글 확인 (public/js/store.js 가 주기적으로 부름, JSON) ──
 //   ?after=<화면의 마지막 글 id> → 그 뒤 글만. 마지막 글이 목록에 없으면(지워짐 등) reset 으로 전부
@@ -373,8 +366,7 @@ router.get('/live/:id', async (req, res, next) => {
       banners,
       live,
       locked,
-      helperGuest: !!access.guest, // 로그인 안 한 방문자가 체험을 이미 씀 → 잠금 안내를 '로그인 후 사용' 으로
-      helperTrial: !!access.trial, // 로그인 안 한 방문자의 1회 체험 중
+      helperTrial: !!access.trial, // 로그인 안 한 방문자: 도우미는 튜토리얼만
       liveNeed: { ...LIVE_NEED, posts: access.posts || 0, comments: access.comments || 0, needPosts: LIVE_NEED.posts, needComments: LIVE_NEED.comments, needRank: LIVE_NEED.rank },
       talkDays,
       talkMin,

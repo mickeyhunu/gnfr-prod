@@ -1,7 +1,7 @@
 // 도우미 탭 튜토리얼 (views/store.ejs #panel-help, 잠기지 않은 도우미 화면에서만)
 //   [사용법] 버튼(data-help-tour)을 누르면 언제든 튜토리얼을 띄움
-//   로그인 안 한 방문자의 1회 체험(data-guest-trial): 도우미 탭이 처음 보이면 서버에 '써 봄' 기록(/live/helper-trial) → 튜토리얼 자동 시작
-//     튜토리얼이 끝나면 이번 방문 동안은 그대로 써 볼 수 있고, 다음에 가게 화면을 열 때부터 서버가 잠금 안내를 그림
+//   로그인 안 한 방문자(data-guest-trial): 튜토리얼만 볼 수 있음. 도우미 탭이 처음 보이면 튜토리얼 자동 시작,
+//     튜토리얼 밖에서는 화면을 흐리게 하고 '로그인 후 사용' 안내(data-guest-box)로 잠금 (사용법 보기로 다시 볼 수 있음)
 //   PASS·START 단계는 대상 카드에서 누르는 모습을 흉내 냄 (화면만 바꿨다 되돌림, 저장하지 않음)
 (function () {
   'use strict';
@@ -23,7 +23,7 @@
     { sel: '[data-help-timers] .hp-hist-sum', board: true, title: '끝난 방 · 오늘 합계', text: '종료한 방은 끝난 방에 쌓이고, 오늘 총 개수·방 수와 티씨 금액(지명비 더하고 출근비 뺀 값)을 보여 줘요. 수정을 누르면 방번호·구좌명·개수를 고치거나 지울 수 있어요.' },
     { sel: '[data-help-reset]', title: 'PASS 초기화', text: '체크한 PASS를 한 번에 지워요.' },
     trial
-      ? { title: '이제 써 보세요', text: '이번에는 도우미를 그대로 써 볼 수 있어요. 다음부터는 로그인해야 쓸 수 있어요.', last: true, ok: '써 보기' }
+      ? { title: '로그인하고 써 보세요', text: '도우미는 로그인 후 사용할 수 있어요. 사용법은 언제든 다시 볼 수 있어요.', last: true, ok: '확인' }
       : { sel: '[data-help-tour]', title: '다시 보기', text: '사용법은 이 버튼으로 언제든 다시 볼 수 있어요.', last: true, ok: '확인' },
   ];
   var DEMO_MS = 1300; // 예시 동작: 이 간격으로 눌렀다 뗐다
@@ -58,6 +58,16 @@
     return s.board ? !!el : shown(el);
   };
   var done = false;
+
+  // 로그인 안 한 방문자: 튜토리얼 밖에서는 잠금 (흐린 화면 + 안내, 안쪽은 누를 수도 포커스할 수도 없게)
+  var guestLock = function (on) {
+    if (!trial) return;
+    panel.classList.toggle('hp-guest-lock', on);
+    Array.prototype.forEach.call(panel.children, function (el) {
+      if (el.hasAttribute('data-guest-box')) el.hidden = !on;
+      else el.inert = on;
+    });
+  };
 
   // ── 예시 동작 ──
   //   pass : 카드에 PASS 표시를 켰다 껐다 (store-helper.js paintRow 와 같은 모양)
@@ -220,10 +230,12 @@
     tour = null;
     boardRestore();
     document.body.classList.remove('hp-touring');
+    guestLock(true);
   };
 
   var start = function () {
     if (tour) return;
+    guestLock(false);
     var root = mk('div', 'hp-tour');
     var ring = mk('div', 'hp-tour-ring');
     var tap = mk('div', 'hp-tour-tap');
@@ -249,16 +261,16 @@
   };
 
   // [사용법] 버튼: 언제든 튜토리얼
-  var guideBtn = panel.querySelector('[data-help-tour]');
-  if (guideBtn) window.page.on(guideBtn, 'click', function () { start(); });
+  Array.prototype.forEach.call(panel.querySelectorAll('[data-help-tour]'), function (b) {
+    window.page.on(b, 'click', function () { start(); });
+  });
 
-  // 1회 체험: 탭이 처음 보일 때 한 번 기록 + 튜토리얼 (목록은 store-helper.js 가 그린 뒤라 한 프레임 기다림)
+  // 로그인 안 한 방문자: 탭이 처음 보일 때 튜토리얼 자동 시작 (목록은 store-helper.js 가 그린 뒤라 한 프레임 기다림)
   var mo = new MutationObserver(function () { begin(); });
   var begin = function () {
     if (!trial || done || panel.hidden) return;
     done = true;
     mo.disconnect();
-    fetch('/live/helper-trial', { method: 'POST', headers: { 'X-CSRF-Token': window.csrfToken() }, credentials: 'same-origin' }).catch(function () {});
     requestAnimationFrame(function () { requestAnimationFrame(start); });
   };
   if (trial) mo.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
@@ -270,5 +282,6 @@
     mo.disconnect();
     end();
   });
+  guestLock(true);
   begin();
 })();
