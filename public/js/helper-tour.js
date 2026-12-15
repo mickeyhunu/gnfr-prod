@@ -206,12 +206,16 @@
     if (target) target.scrollIntoView({ block: step.board ? 'nearest' : 'center' });
     if (step.demo && target) startDemo(step.demo, target, card);
     place();
+    // 모바일은 스크롤·주소창 높이 변화가 한 박자 늦게 끝나기도 해서, 자리 잡은 뒤 한 번 더 맞춤
+    clearTimeout(tour.replace);
+    tour.replace = setTimeout(place, 300);
     next.focus({ preventScroll: true });
   };
 
   var end = function () {
     if (!tour) return;
     stopDemo();
+    clearTimeout(tour.replace);
     tour.root.remove();
     tour = null;
     boardRestore();

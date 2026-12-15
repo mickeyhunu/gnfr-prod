@@ -1238,7 +1238,7 @@ body.addr-open { overflow: hidden; }
 /* 도우미 체험 튜토리얼 (public/js/helper-tour.js): 대상 둘레만 밝게, 나머지는 어둡게 + 설명 카드 */
 .hp-tour { position: fixed; inset: 0; z-index: 1000; }
 .hp-touring .hp-timers, .hp-touring .hp-n-pop { display: none !important; } /* 튜토리얼 중엔 현황판 팝업이 방 카드를 가리지 않게 */
-.hp-touring.hp-tour-board .hp-timers { display: flex !important; } /* 현황판 단계에서만 보임 */
+.hp-touring.hp-tour-board .hp-timers { display: flex !important; animation: none; } /* 현황판 단계에서만 보임. 열리는 애니메이션 중에 위치를 재면 초록 박스가 어긋나서 끔 */
 .hp-tour.is-dim { background: rgba(0, 0, 0, .65); }
 .hp-tour-ring { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .65), 0 0 0 2px #22c55e inset; pointer-events: none; transition: left .2s, top .2s, width .2s, height .2s; }
 .hp-tour-ring[hidden] { display: none; }
@@ -1574,7 +1574,7 @@ html.lg-sheet-open { overflow: hidden; }
 
 /* 실시간강남 가게 상세 - 도우미 탭 (views/store.ejs #panel-help, public/js/store-helper.js) */
 .hp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 10px; }
-.hp-src { margin: 0; font-size: 12px; color: var(--chat-muted); }
+.hp-src { min-width: 0; margin: 0; font-size: 12px; color: var(--chat-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hp-reset { flex: none; padding: 5px 10px; border: 1px solid var(--chat-line); border-radius: 999px; background: transparent; color: var(--chat-muted); font-size: 12px; cursor: pointer; }
 .hp-reset[hidden] { display: none; }
 .hp-head-acts { flex: none; display: flex; align-items: center; gap: 6px; }

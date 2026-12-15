@@ -187,6 +187,8 @@
     for (var el = lastArt.previousElementSibling; el; el = el.previousElementSibling) {
       if (el.hasAttribute('data-talk-day')) { day = el.textContent.trim(); break; }
     }
+    // 좁은 화면에서 줄바꿈되지 않게 짧게: '2026년 12월 15일(화)' → '2026.12.15'
+    day = day.replace(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일.*$/, function (_, y, m, d) { return y + '.' + ('0' + m).slice(-2) + '.' + ('0' + d).slice(-2); });
     var tm = lastArt.querySelector('.chat-time');
     return { id: lastArt.getAttribute('data-talk-id'), rows: boards[boards.length - 1].rows.map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; return c; }), when: (day ? day + ' ' : '') + (tm ? tm.textContent.trim() : '') };
   };
