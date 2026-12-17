@@ -1,4 +1,6 @@
 <%- include('partials/head', { title }) %>
+<%# 검색엔진용 페이지 제목 (색인하는 화면만, 눈에는 안 보임: src/services/seo.js 의 h1) %>
+<% if (locals.seo && seo.h1) { %><h1 class="sr-only"><%= seo.h1 %></h1><% } %>
 <header class="top">
   <%
     // 순서: 전체 → 내 성별의 숲 → 핫 → 공용 게시판. 검색 중이면 링크에 검색어(sq)를 붙임

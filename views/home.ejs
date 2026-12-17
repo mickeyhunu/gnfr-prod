@@ -2,6 +2,8 @@
 <%# 홈: 각 메뉴의 내용을 모아 보여 줌 (routes/pages.js '/')
     가계부 → 숲(인기 글·방금 올라온 글) → 광고 %>
 <main class="list">
+<%# 검색엔진용 페이지 제목 (색인하는 화면만, 눈에는 안 보임: src/services/seo.js 의 h1) %>
+<% if (locals.seo && seo.h1) { %><h1 class="sr-only"><%= seo.h1 %></h1><% } %>
   <%- include('partials/banner', { banners }) %>
 
   <%# 가계부: 이번 달 수익 (로그인 전이면 빈 칸 '-'. 누르면 로그인 안내 후 /start) %>

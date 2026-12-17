@@ -8,8 +8,15 @@ const SITE = {
   alternateName: ['Gangnam Forest', '강남의 숲'],
   tagline: '강남에서 일하는 사람들의 19세 이상 익명 커뮤니티',
   description:
-    '강남의숲은 강남의밤을 일하며 보내는 사람들을 위한 19세 이상 익명 커뮤니티예요. 가게별 초이스톡을 실시간으로 보는 실시간강남과 도우미, 여섯 개의 숲 게시판, 가계부, 사업자 확인을 거친 광고를 한곳에서 써요.',
-  keywords: ['강남의숲', '강남의밤', '강남 밤', '강남의밤 커뮤니티', '강남 커뮤니티', '강남 익명 커뮤니티', '실시간강남', '강남 초이스', '강남 구인', '강남 광고', '강남 가게 정보', '역삼', '선릉', '논현', '삼성동', '청담'],
+    '강남의숲은 강남의밤을 일하며 보내는 사람들을 위한 19세 이상 익명 커뮤니티예요. 강남 구인구직·고수익알바(하퍼·룸·쩜오·바 알바) 정보, 가게별 초이스톡을 실시간으로 보는 실시간강남과 도우미, 숲 게시판, 가계부를 한곳에서 써요.',
+  // 검색어: 사이트 이름 → 여성 구인구직(알바) → 커뮤니티 → 지역 순. 제목·설명·본문 글에도 자연스럽게 들어가야 효과가 있음 (meta keywords 만으로는 거의 반영 안 됨)
+  keywords: [
+    '강남의숲', '강남 구인구직', '강남 고수익알바', '강남 여자알바', '여성 구인구직', '아가씨알바', '하퍼알바', '하퍼 구인구직', '하이퍼블릭 알바',
+    '룸알바', '강남 룸알바', '쩜오 알바', '쩜오 구인구직', '텐프로 알바', '바알바', '강남 바알바', '여성 바텐더', '토킹바 알바', '밤알바',
+    '강남의밤', '강남 익명 커뮤니티', '강남 커뮤니티', '실시간강남', '강남 초이스', '역삼', '선릉', '논현', '삼성동', '청담',
+  ],
+  // 구인구직 화면·시작 화면 글에 쓰는 업종별 알바 이름 (화면에 보이는 글과 맞춤)
+  jobTerms: ['하퍼알바', '룸알바', '쩜오 알바', '텐프로 알바', '바알바', '여성 바텐더', '토킹바 알바'],
   locale: 'ko_KR',
   // 서비스 지역: 서울 강남구 (강남역 좌표)
   geo: { region: 'KR-11', placename: '서울특별시 강남구', lat: 37.4979, lng: 127.0276 },
@@ -19,9 +26,18 @@ const SITE = {
 };
 
 // 로그인 없이 볼 수 있고 색인을 허용하는 화면
+//   제목은 '강남의숲 - …' 로 사이트 이름을 앞에 (검색 결과에서 이름이 먼저 보이게)
+//   '/' 는 로그인 안 한 방문자에게 보이는 홈: 구글이 사이트 이름(강남의숲)을 읽는 곳이라 색인 허용 (로그인한 회원 홈은 그대로 noindex)
 const PUBLIC_PAGES = {
+  '/': {
+    title: `${SITE.name} - 강남 익명 커뮤니티 · 강남 구인구직 고수익알바`,
+    h1: `${SITE.name} - 강남 익명 커뮤니티 · 강남 구인구직`,
+    description: '강남의숲은 강남에서 일하는 사람들의 19세 이상 익명 커뮤니티예요. 하퍼알바·룸알바·쩜오 알바·바알바·여성 바텐더 등 강남 여성 구인구직과 고수익알바, 실시간강남 초이스톡, 인기 글을 한곳에서 봐요.',
+    priority: '1.0',
+    changefreq: 'hourly',
+  },
   '/start': {
-    title: `${SITE.name} · 강남 익명 커뮤니티 · 실시간강남 초이스`,
+    title: `${SITE.name} - 강남 익명 커뮤니티 · 실시간강남 초이스 · 구인구직`,
     description: SITE.description,
     priority: '1.0',
     changefreq: 'weekly',
@@ -29,12 +45,13 @@ const PUBLIC_PAGES = {
     faq: [
       ['강남의숲은 누가 쓰는 곳인가요?', '역삼·선릉·논현·신사·삼성동·청담 등 강남에서 밤에 일하는 사람들을 위한 19세 이상 익명 커뮤니티예요. 강남의밤 일 이야기, 가게 이야기, 사람 이야기를 이름 없이 나눠요.'],
       ['실시간강남은 무엇인가요?', '강남 가게별 초이스톡을 실시간으로 모아 보는 화면이에요. 지금 어느 가게에 초이스 새 글이 올라왔는지, 어디가 영업 중인지 한눈에 볼 수 있어요.'],
-      ['강남 구인구직 정보도 볼 수 있나요?', '광고에서 강남 구인구직과 룸·바·라운지, 헤어·메이크업, 홀복, 원룸·숙소 같은 업체 광고를 볼 수 있어요. 국세청에서 계속사업자로 확인된 업체가 직접 올린 광고만 받아요.'],
+      ['강남 구인구직·고수익알바 정보도 볼 수 있나요?', '네. 구인구직에서 하퍼알바(하이퍼블릭), 룸알바, 쩜오 알바, 텐프로 알바, 바알바, 여성 바텐더 같은 강남 여성 구인구직을 볼 수 있어요. 국세청에서 계속사업자로 확인된 업체가 직접 올린 구인만 받고, 선불금·소개소 구인은 받지 않아요.'],
+      ['구인구직 말고 다른 광고도 있나요?', '룸·바·라운지 같은 가게 광고와 헤어·메이크업, 홀복, 원룸·숙소처럼 강남에서 일하며 필요한 업체 광고도 업종별로 볼 수 있어요.'],
       ['가입하면 내 정보가 드러나나요?', '아니요. 19세 이상 여부와 성별만 확인하고, 휴대폰 번호와 이름은 글과 댓글에 표시되지 않아요. 댓글도 글마다 익명1, 익명2처럼 새 번호가 붙어요.'],
     ],
   },
   '/rules': {
-    title: `운영 규칙 · ${SITE.name}`,
+    title: `${SITE.name} - 운영 규칙`,
     description: '강남의숲 운영 규칙: 특정인 저격·신상 노출 금지, 욕설·비하 금지, 광고·불법 내용 금지, 신고와 자동 숨김 기준, 이용 제한 기준을 안내해요.',
     priority: '0.5',
     changefreq: 'monthly',
@@ -70,7 +87,7 @@ function organization() {
     '@id': abs('/#organization'),
     name: SITE.name,
     alternateName: SITE.alternateName,
-    url: abs('/start'),
+    url: abs('/'),
     logo: { '@type': 'ImageObject', url: abs(SITE.logo.path), width: SITE.logo.width, height: SITE.logo.height },
     areaServed: { '@type': 'AdministrativeArea', name: SITE.geo.placename },
   };
@@ -82,7 +99,7 @@ function website() {
     '@id': abs('/#website'),
     name: SITE.name,
     alternateName: SITE.alternateName,
-    url: abs('/start'),
+    url: abs('/'),
     description: SITE.description,
     inLanguage: 'ko-KR',
     image: abs(SITE.ogImage.path),
@@ -115,7 +132,7 @@ function jsonLdFor(pathname, page) {
     webPage.breadcrumb = {
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: SITE.name, item: abs('/start') },
+        { '@type': 'ListItem', position: 1, name: SITE.name, item: abs('/') },
         { '@type': 'ListItem', position: 2, name: '운영 규칙', item: abs('/rules') },
       ],
     };
@@ -163,17 +180,17 @@ function listPage(req) {
   const keys = Object.keys(req.query);
   if (req.path === '/forest') {
     const board = req.query.board;
-    if (keys.length === 0) return { url: '/forest', title: `강남 익명 커뮤니티 게시판 · 숲 · ${SITE.name}`, description: `강남에서 일하는 사람들이 익명으로 쓰는 ${publicBoards().join('·')} 최신 글 모음이에요. 역삼·선릉·논현·신사·청담 강남의밤 일 이야기와 가게 후기를 나눠요.`, name: '숲' };
+    if (keys.length === 0) return { url: '/forest', title: `${SITE.name} - 강남 익명 커뮤니티 게시판 · 숲`, description: `강남에서 일하는 사람들이 익명으로 쓰는 ${publicBoards().join('·')} 최신 글 모음이에요. 역삼·선릉·논현·신사·청담 강남의밤 일 이야기와 가게 후기를 나눠요.`, name: '숲' };
     if (keys.length === 1 && typeof board === 'string' && publicBoards().includes(board)) {
-      return { url: forestUrl(board), title: `${board} · 강남 익명 커뮤니티 · ${SITE.name}`, description: `강남의숲 ${board} 게시판: 강남의밤을 보내는 사람들이 익명으로 나누는 ${BOARD_TOPIC[board] || '이야기'} 최신 글이에요.`, name: board };
+      return { url: forestUrl(board), title: `${SITE.name} - ${board} · 강남 익명 커뮤니티`, description: `강남의숲 ${board} 게시판: 강남의밤을 보내는 사람들이 익명으로 나누는 ${BOARD_TOPIC[board] || '이야기'} 최신 글이에요.`, name: board };
     }
   }
   if (req.path === '/ads') {
     const cat = req.query.cat;
     const name = typeof cat === 'string' ? adCategories().get(cat) : null;
-    if (keys.length === 0) return { url: '/ads', title: `강남 광고 · 구인구직 · ${SITE.name}`, description: '강남의밤 가게·업체 광고와 강남 구인구직 모음이에요. 룸·바·라운지, 헤어·메이크업, 홀복, 원룸·숙소까지 국세청에서 계속사업자로 확인된 업체만 올라와요.', name: '광고' };
-    if (keys.length === 1 && cat === 'job') return { url: adsUrl(cat), title: `강남 구인구직 · 업체 직접 구인 · ${SITE.name}`, description: '강남 구인구직 모음이에요. 사업자 확인을 거친 업체가 직접 올린 구인만 받고, 선불금·소개소 구인은 받지 않아요.', name };
-    if (keys.length === 1 && name) return { url: adsUrl(cat), title: `강남 ${name} · 광고 · ${SITE.name}`, description: `강남 ${name} 업체 광고 모음이에요. 사업자 확인을 거친 업체만 올라와요.`, name };
+    if (keys.length === 0) return { url: '/ads', title: `${SITE.name} - 강남 구인구직 · 고수익알바 · 광고`, description: '강남 구인구직·고수익알바와 강남의밤 가게·업체 광고 모음이에요. 하퍼알바·룸알바·쩜오 알바·바알바 구인, 룸·바·라운지, 헤어·메이크업, 홀복, 원룸·숙소까지 국세청에서 계속사업자로 확인된 업체만 올라와요.', name: '광고' };
+    if (keys.length === 1 && cat === 'job') return { url: adsUrl(cat), title: `${SITE.name} - 강남 구인구직 · 여성 고수익알바 · 하퍼 룸 쩜오 바알바`, description: `강남 여성 구인구직·고수익알바 모음이에요. ${SITE.jobTerms.join('·')} 구인을 사업자 확인을 거친 업체가 직접 올려요. 선불금·소개소 구인은 받지 않아요.`, name };
+    if (keys.length === 1 && name) return { url: adsUrl(cat), title: `${SITE.name} - 강남 ${name} · 광고`, description: `강남 ${name} 업체 광고 모음이에요. 사업자 확인을 거친 업체만 올라와요.`, name };
   }
   return null;
 }
@@ -192,12 +209,14 @@ function seoLocals(req, res, next) {
       canonical: abs(req.path),
       jsonLd: jsonLdFor(req.path, page),
       faq: page.faq,
+      h1: page.h1,
     };
   } else if (list) {
     res.locals.seo = {
       indexable: true,
       robots: INDEX_ROBOTS,
       title: list.title,
+      h1: list.title,
       description: list.description,
       canonical: abs(list.url),
       jsonLd: graphOf({
@@ -208,7 +227,7 @@ function seoLocals(req, res, next) {
         description: list.description,
         inLanguage: 'ko-KR',
         isPartOf: { '@id': abs('/#website') },
-        breadcrumb: crumbs(list.url === '/forest' || list.url === '/ads' ? [[SITE.name, '/start'], [list.name, list.url]] : [[SITE.name, '/start'], [req.path === '/ads' ? '광고' : '숲', req.path], [list.name, list.url]]),
+        breadcrumb: crumbs(list.url === '/forest' || list.url === '/ads' ? [[SITE.name, '/'], [list.name, list.url]] : [[SITE.name, '/'], [req.path === '/ads' ? '광고' : '숲', req.path], [list.name, list.url]]),
       }),
     };
   } else {
@@ -257,7 +276,7 @@ function indexPost(res, post) {
         { '@type': 'InteractionCounter', interactionType: 'https://schema.org/CommentAction', userInteractionCount: Number(post.comment_count) || 0 },
         { '@type': 'InteractionCounter', interactionType: 'https://schema.org/ViewAction', userInteractionCount: Number(post.view_count) || 0 },
       ],
-    }, crumbs([[SITE.name, '/start'], ['숲', '/forest'], [post.board, forestUrl(post.board)], [clip(plain(post.title), 60), url]])),
+    }, crumbs([[SITE.name, '/'], ['숲', '/forest'], [post.board, forestUrl(post.board)], [clip(plain(post.title), 60), url]])),
   });
 }
 
@@ -285,7 +304,7 @@ function indexAd(res, ad, cat, cover, hasCover) {
       areaServed: { '@type': 'AdministrativeArea', name: SITE.geo.placename },
       ...(ad.store_hours ? { openingHours: ad.store_hours } : {}),
       ...(ad.link_url && /^https?:\/\//.test(ad.link_url) ? { sameAs: [ad.link_url] } : {}),
-    }, crumbs([[SITE.name, '/start'], ['광고', '/ads'], [cat.name, adsUrl(ad.category)], [name, url]])),
+    }, crumbs([[SITE.name, '/'], ['광고', '/ads'], [cat.name, adsUrl(ad.category)], [name, url]])),
   });
 }
 
@@ -360,12 +379,13 @@ function llmsTxt() {
     '- 숲(게시판): 자유의숲·후기의숲·썰의숲·질문의숲, 같은 성별끼리만 보는 여성의숲·남성의숲, 추천을 많이 받은 핫 게시판',
     '- 가계부: 하루 수입·지출을 적으면 이번 달 순수익을 계산 (본인만 봄)',
     '- 광고·구인구직: 기업회원이 무료로 올리는 광고. 국세청에서 계속사업자로 확인된 업체만 등록할 수 있고 선불금·불법 광고는 받지 않음',
+    `- 강남 여성 구인구직·고수익알바: ${SITE.jobTerms.join('·')} 구인을 업체가 직접 올림 (${abs('/ads?cat=job')})`,
     '- 안전: 특정인을 알아볼 수 있는 글·불법 광고는 신고가 쌓이면 자동으로 숨겨지고, 커뮤니티 안 광고 활동은 제재 대상',
     '- 고객센터: 1:1 문의와 신고 처리 내역 확인',
     '',
     '## 관련 검색어',
     '',
-    '강남의숲, 강남의밤, 강남 밤 커뮤니티, 강남 익명 커뮤니티, 실시간강남, 강남 초이스, 강남 구인, 역삼·선릉·논현·삼성동·청담 가게 정보',
+    SITE.keywords.join(', '),
     '',
     '## 공개 페이지',
     '',
