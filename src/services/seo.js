@@ -253,7 +253,7 @@ function indexPost(res, post) {
   const description = clip(`[${post.board}] ${text}`, 155);
   indexable(res, {
     ogType: 'article',
-    title: `${post.title} · ${SITE.name}`,
+    title: `${SITE.name} - ${post.title}`,
     description,
     canonical: abs(url),
     published: iso(post.created_at),
@@ -269,7 +269,7 @@ function indexPost(res, post) {
       inLanguage: 'ko-KR',
       author: { '@type': 'Person', name: '익명' },
       articleSection: post.board,
-      isPartOf: { '@type': 'WebPage', name: `${post.board} · ${SITE.name}`, url: abs(forestUrl(post.board)) },
+      isPartOf: { '@type': 'WebPage', name: `${SITE.name} - ${post.board}`, url: abs(forestUrl(post.board)) },
       commentCount: Number(post.comment_count) || 0,
       interactionStatistic: [
         { '@type': 'InteractionCounter', interactionType: 'https://schema.org/LikeAction', userInteractionCount: Number(post.up_count) || 0 },
@@ -288,7 +288,7 @@ function indexAd(res, ad, cat, cover, hasCover) {
   const text = plain(ad.body_html || ad.body);
   const image = hasCover ? (/^https?:\/\//.test(cover) ? cover : abs(cover)) : null;
   indexable(res, {
-    title: `${dong}${name} · ${cat.name} · ${SITE.name}`,
+    title: `${SITE.name} - ${dong}${name} · ${cat.name}`,
     description: clip(`${ad.title}. ${text}`, 155),
     canonical: abs(url),
     image, // 대표 사진이 있으면 미리보기 이미지로

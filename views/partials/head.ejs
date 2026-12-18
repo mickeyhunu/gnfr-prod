@@ -7,7 +7,8 @@
   <% const seo = locals.seo || { robots: 'noindex, nofollow', indexable: false }; %>
   <meta name="robots" content="<%= seo.robots %>">
   <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
-  <title><%= seo.title || (title ? title + ' · 강남의숲' : '강남의숲') %></title>
+  <%# 모든 화면 제목은 '강남의숲 - …' 로 시작 (색인 화면은 src/services/seo.js 가 같은 모양으로 채움) %>
+  <title><%= seo.title || (title ? '강남의숲 - ' + title : '강남의숲') %></title>
   <% if (locals.site) { %><%- include('seo-meta', { seo }) %><% } %>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
